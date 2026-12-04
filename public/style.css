@@ -50,8 +50,8 @@ button:disabled { opacity: .45; cursor: default; }
 .pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--tile); color: var(--muted); }
 .pill.on { background: var(--brown); color: #fff; }
 .summary { font-size: 14px; color: var(--muted); text-align: center; max-width: 420px; }
-.fab { position: fixed; right: 20px; bottom: 20px; width: 52px; height: 52px; border-radius: 50%; padding: 0; }
-.fab svg { width: 22px; height: 22px; }
+.settings-btn { margin-top: 18px; padding: 11px 22px; font-size: 16px; }
+.settings-btn svg { width: 20px; height: 20px; }
 
 /* chat */
 #chat { position: fixed; left: 14px; bottom: 14px; width: 212px; z-index: 30; background: #fff; border: 1.5px solid var(--border); border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.08); overflow: hidden; }
