@@ -17,7 +17,8 @@
 
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
-  let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false;
+  let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false, confirmLeave = false, leaveTimer = 0;
+  const leaveBtn = () => `<button class="btn leave-btn ${confirmLeave ? 'danger' : ''}" id="leavegame">${confirmLeave ? 'Tap again to leave' : 'Leave game'}</button>`;
   const inviteLink = () => location.origin + '/?code=' + S.code;
   const setUrl = code => { try { history.replaceState(null, '', code ? '/?code=' + code : '/'); } catch {} };
   let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, lastKey = '';
@@ -170,7 +171,7 @@
       <div class="score">${p.waiting ? '–' : p.score}</div>
       <div class="sinfo"><div class="sname">${esc(p.name)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
       <div class="sstat">${statusText(p)}</div></div></div>`;
-    return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}</div>`;
+    return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}${leaveBtn()}</div>`;
   }
   function goalText() {
     const s = S.settings;
@@ -276,7 +277,7 @@
         <div class="boards">${cards}</div>
         <div class="shortest"><div class="label">Shortest path (${S.shortest.length - 1} word${S.shortest.length === 2 ? '' : 's'})</div>
           <div class="board small"><div class="paths">${S.shortest.map(w => tiles(w)).join('')}</div></div></div>
-        <div class="footer">${foot}</div>
+        <div class="footer">${foot}${leaveBtn()}</div>
       </div></div>`;
   }
 
@@ -329,6 +330,9 @@
       case 'nolink': linkCode = ''; error = ''; setUrl(''); return render();
       case 'ready': return send({ t: 'ready' });
       case 'start': return send({ t: 'start' });
+      case 'leavegame':
+        if (!confirmLeave) { confirmLeave = true; clearTimeout(leaveTimer); leaveTimer = setTimeout(() => { confirmLeave = false; render(); }, 3000); return render(); }
+        confirmLeave = false; clearTimeout(leaveTimer); // fall through
       case 'leave': setUrl(''); send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
       case 'menu': settingsOpen = true; return render();
       case 'closeSettings': send({ t: 'settings', settings: readSettings() }); settingsOpen = false; return render();
