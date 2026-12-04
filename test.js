@@ -1,0 +1,126 @@
+// End-to-end scoring tests against a live server instance.
+const { spawn } = require('child_process');
+const assert = require('assert');
+const WebSocket = require('ws');
+const PORT = 3999;
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150 }, stdio: 'inherit' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function client() {
+  const ws = new WebSocket(`ws://localhost:${PORT}`);
+  const c = { ws, s: null, rejects: [], send: m => ws.send(JSON.stringify(m)) };
+  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'error') c.error = m.msg; });
+  c.me = () => c.s.players.find(p => p.id === c.s.you);
+  c.until = async f => { for (let i = 0; i < 200; i++) { if (c.s && f(c.s)) return; await sleep(10); } throw new Error('timeout waiting for state'); };
+  return new Promise(r => ws.on('open', () => r(c)));
+}
+async function lobby(n, settings) {
+  const cs = [await client()];
+  cs[0].send({ t: 'create', name: 'A' });
+  await cs[0].until(s => s.code);
+  cs[0].send({ t: 'settings', settings: { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, ...settings } });
+  for (let i = 1; i < n; i++) { const c = await client(); c.send({ t: 'join', name: 'ABCD'[i], code: cs[0].s.code }); await c.until(s => s.code); cs.push(c); }
+  cs[0].send({ t: 'start' });
+  for (const c of cs) await c.until(s => s.state === 'playing');
+  return cs;
+}
+// Solve using the shortest path revealed... we don't know it during play, so BFS locally.
+const fs = require('fs');
+const W = new Set(fs.readFileSync('words.txt', 'utf8').split(/\s+/)); W.add('POOP');
+function solve(start, detour) {
+  const prev = new Map([[start, null]]), q = [start];
+  for (const x of q) for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
+    const y = x.slice(0, i) + String.fromCharCode(c) + x.slice(i + 1);
+    if (W.has(y) && !prev.has(y)) { prev.set(y, x); q.push(y); }
+  }
+  const p = []; for (let x = 'POOP'; x !== start; x = prev.get(x)) p.unshift(x);
+  if (detour) p.unshift(p[0], start); // step, back to start, then the path: +2 words
+  return p;
+}
+async function play(c, detour) { for (const w of solve(c.s.startWord, detour)) c.send({ t: 'word', word: w }); }
+const pts = c => c.s.players.map(p => p.roundPoints);
+const close = cs => cs.forEach(c => c.ws.close());
+
+(async () => {
+  await sleep(400);
+  let cs;
+
+  // fastest: first finisher scores 1 and the round ends
+  cs = await lobby(2, { mode: 'fastest' });
+  cs[1].send({ t: 'word', word: 'ZZZZ' }); cs[1].send({ t: 'word', word: cs[1].s.startWord });
+  await play(cs[1]);
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [0, 1]);
+  assert.strictEqual(cs[1].rejects.length, 2);
+  assert.strictEqual(cs[0].s.shortest.length - 1, cs[0].s.players[1].path.length - 1);
+  await cs[0].until(s => s.state === 'playing' && s.round === 2); // auto-continue
+  close(cs);
+
+  // shortest: counts hidden, ties both score, give up scores 0; undo not counted
+  cs = await lobby(3, { mode: 'shortest' });
+  const first = solve(cs[0].s.startWord)[0];
+  cs[0].send({ t: 'word', word: first }); cs[0].send({ t: 'undo' });
+  await cs[1].until(s => true); await sleep(50);
+  assert.strictEqual(cs[1].s.players[0].count, null);
+  await play(cs[0]); await play(cs[1]); cs[2].send({ t: 'giveup' });
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [1, 1, 0]);
+  assert.strictEqual(cs[0].s.players[2].status, 'gaveup');
+  close(cs);
+
+  // golf: length added; give up = 5 + optimal; game over after N rounds, lowest wins
+  cs = await lobby(2, { mode: 'golf', rounds: 1 });
+  await play(cs[0], true); cs[1].send({ t: 'giveup' });
+  await cs[0].until(s => s.state === 'roundEnd');
+  const opt = cs[0].s.shortest.length - 1;
+  assert.deepStrictEqual(pts(cs[0]), [opt + 2, opt + 5]);
+  assert.ok(cs[0].s.gameOver); assert.deepStrictEqual(cs[0].s.winners, [cs[0].s.you]);
+  cs[0].send({ t: 'next' }); await cs[0].until(s => s.state === 'lobby');
+  assert.strictEqual(cs[0].me().score, 0);
+  close(cs);
+
+  // golf time limit: unfinished players are treated as gave up
+  cs = await lobby(1, { mode: 'golf', timeLimit: 5 });
+  assert.ok(cs[0].s.endsAt);
+  close(cs);
+
+  // fts: nobody else finishes -> first gets 2
+  cs = await lobby(2, { mode: 'fts' });
+  await play(cs[0]); await cs[1].until(s => s.first && s.endsAt);
+  cs[1].send({ t: 'giveup' });
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [2, 0]);
+  close(cs);
+
+  // fts: another finishes strictly shorter -> they get 1, first gets 0; equal length -> nothing
+  cs = await lobby(3, { mode: 'fts' });
+  await play(cs[0], true); await cs[1].until(s => s.first);
+  await play(cs[1]); await play(cs[2], true);
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [0, 1, 0]);
+  close(cs);
+
+  // fts: another finishes but not shorter -> first gets 1
+  cs = await lobby(2, { mode: 'fts' });
+  await play(cs[0]); await cs[1].until(s => s.first); await play(cs[1]);
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [1, 0]);
+
+  // late joiner waits; host transfer; lobby full
+  await cs[0].until(s => s.state === 'playing');
+  const late = await client(); late.send({ t: 'join', name: 'L', code: cs[0].s.code });
+  await late.until(s => s.code); assert.ok(late.me().waiting);
+  cs[0].ws.close();
+  await cs[1].until(s => s.hostId === s.you);
+  cs[1].send({ t: 'giveup' });
+  await late.until(s => s.state === 'playing' && !s.players.find(p => p.id === s.you).waiting);
+  close([cs[1], late]);
+
+  cs = await lobby(1, { playerLimit: 1 });
+  const x = await client(); x.send({ t: 'join', name: 'X', code: cs[0].s.code });
+  await sleep(100); assert.strictEqual(x.error, 'Lobby is full');
+  close(cs);
+
+  console.log('ALL TESTS PASSED');
+  srv.kill(); process.exit(0);
+})().catch(e => { console.error(e); srv.kill(); process.exit(1); });

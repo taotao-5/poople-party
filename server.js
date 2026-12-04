@@ -1,0 +1,291 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+const PORT = process.env.PORT || 3000;
+const TARGET = 'POOP';
+const COUNTDOWN_MS = Number(process.env.COUNTDOWN_MS || 3000);
+const ROUND_END_MS = Number(process.env.ROUND_END_MS || 10000);
+const GIVE_UP_PENALTY = 5;
+
+const WORDS = new Set(fs.readFileSync(path.join(__dirname, 'words.txt'), 'utf8').toUpperCase().split(/\s+/).filter(w => /^[A-Z]{4}$/.test(w)));
+WORDS.add(TARGET);
+
+// BFS from POOP: distance and next step toward POOP for every reachable word.
+const DIST = new Map([[TARGET, 0]]);
+const NEXT = new Map();
+(function bfs() {
+  const q = [TARGET];
+  for (let h = 0; h < q.length; h++) {
+    const x = q[h];
+    for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
+      const y = x.slice(0, i) + String.fromCharCode(c) + x.slice(i + 1);
+      if (WORDS.has(y) && !DIST.has(y)) { DIST.set(y, DIST.get(x) + 1); NEXT.set(y, x); q.push(y); }
+    }
+  }
+})();
+const START_WORDS = [...DIST.keys()].filter(w => DIST.get(w) >= 2);
+
+function shortestPath(word) {
+  const p = [word];
+  while (p[p.length - 1] !== TARGET) p.push(NEXT.get(p[p.length - 1]));
+  return p;
+}
+function oneLetterApart(a, b) {
+  let d = 0;
+  for (let i = 0; i < 4; i++) if (a[i] !== b[i]) d++;
+  return d === 1;
+}
+
+const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true };
+const MODES = ['fastest', 'shortest', 'golf', 'fts'];
+const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+
+const lobbies = new Map();
+let nextId = 1;
+
+function makeCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let c;
+  do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); } while (lobbies.has(c));
+  return c;
+}
+function cleanName(name, lobby) {
+  let n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
+  if (lobby) {
+    const taken = new Set(lobby.players.map(p => p.name.toLowerCase()));
+    let base = n, i = 2;
+    while (taken.has(n.toLowerCase())) n = `${base.slice(0, 13)} ${i++}`;
+  }
+  return n;
+}
+function newPlayer(ws, name, lobby) {
+  return { id: 'p' + nextId++, ws, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null };
+}
+const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+const active = l => l.players.filter(p => !p.waiting);
+const isGolf = l => l.settings.mode === 'golf';
+
+function view(l, me) {
+  const reveal = l.state === 'roundEnd';
+  const hideCounts = l.settings.mode === 'shortest' && !reveal;
+  return {
+    t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings,
+    round: l.round, startWord: l.state === 'playing' || reveal ? l.startWord : null,
+    endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, winners: l.winners,
+    shortest: reveal ? l.shortest : null,
+    players: l.players.map(p => ({
+      id: p.id, name: p.name, ready: p.ready, score: p.score, waiting: p.waiting, status: p.status,
+      count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
+      path: reveal || p.id === me.id ? p.path : null,
+      roundPoints: reveal ? p.roundPoints : null,
+    })),
+  };
+}
+function broadcast(l) { for (const p of l.players) send(p.ws, view(l, p)); }
+function setTimer(l, ms, fn) {
+  clearTimeout(l.timer);
+  l.endsAt = ms == null ? null : Date.now() + ms;
+  l.timer = ms == null ? null : setTimeout(fn, ms);
+}
+
+function startRound(l) {
+  l.round++;
+  l.state = 'countdown';
+  l.first = null; l.shortest = null;
+  l.startWord = START_WORDS[Math.floor(Math.random() * START_WORDS.length)];
+  for (const p of l.players) {
+    if (p.waiting) { p.waiting = false; if (isGolf(l)) p.score = Math.max(0, ...l.players.filter(q => q !== p && !q.waiting).map(q => q.score)); }
+    p.status = 'playing'; p.path = [l.startWord]; p.finishedAt = 0; p.roundPoints = null;
+  }
+  setTimer(l, COUNTDOWN_MS, () => {
+    l.state = 'playing';
+    const m = l.settings.mode;
+    if (m === 'shortest' || m === 'golf') setTimer(l, l.settings.timeLimit * 1000, () => endRound(l));
+    else setTimer(l, null);
+    broadcast(l);
+  });
+  broadcast(l);
+}
+
+function checkRoundEnd(l) {
+  if (l.state !== 'playing') return;
+  const ps = active(l);
+  if (!ps.length || ps.every(p => p.status !== 'playing')) return endRound(l);
+  if (l.settings.mode === 'fastest' && ps.some(p => p.status === 'finished')) return endRound(l);
+  broadcast(l);
+}
+
+function endRound(l) {
+  if (l.state !== 'playing') return;
+  setTimer(l, null);
+  const ps = active(l);
+  for (const p of ps) if (p.status === 'playing') p.status = 'gaveup';
+  const finished = ps.filter(p => p.status === 'finished');
+  const len = p => p.path.length - 1;
+  const optimal = DIST.get(l.startWord);
+  for (const p of ps) p.roundPoints = 0;
+  const m = l.settings.mode;
+  if (m === 'fastest') {
+    finished.sort((a, b) => a.finishedAt - b.finishedAt);
+    if (finished[0]) finished[0].roundPoints = 1;
+  } else if (m === 'shortest') {
+    const best = Math.min(...finished.map(len));
+    for (const p of finished) if (len(p) === best) p.roundPoints = 1;
+  } else if (m === 'golf') {
+    for (const p of ps) p.roundPoints = p.status === 'finished' ? len(p) : GIVE_UP_PENALTY + optimal;
+  } else if (finished.length) {
+    const first = finished.reduce((a, b) => (a.finishedAt <= b.finishedAt ? a : b));
+    const others = finished.filter(p => p !== first);
+    const beat = others.filter(p => len(p) < len(first));
+    if (!others.length) first.roundPoints = 2;
+    else if (beat.length) for (const p of beat) p.roundPoints = 1;
+    else first.roundPoints = 1;
+  }
+  for (const p of ps) p.score += p.roundPoints;
+  l.shortest = shortestPath(l.startWord);
+  l.state = 'roundEnd';
+  l.gameOver = false; l.winners = [];
+  if (ps.length) {
+    if (m === 'golf') {
+      if (l.round >= l.settings.rounds) { const b = Math.min(...ps.map(p => p.score)); l.gameOver = true; l.winners = ps.filter(p => p.score === b).map(p => p.id); }
+    } else {
+      const b = Math.max(...ps.map(p => p.score));
+      if (b >= l.settings.target) { l.gameOver = true; l.winners = ps.filter(p => p.score === b).map(p => p.id); }
+    }
+  }
+  if (!l.gameOver) setTimer(l, ROUND_END_MS, () => startRound(l));
+  broadcast(l);
+}
+
+function toLobby(l) {
+  setTimer(l, null);
+  l.state = 'lobby'; l.round = 0; l.gameOver = false; l.winners = []; l.first = null; l.shortest = null; l.startWord = null;
+  for (const p of l.players) { p.score = 0; p.ready = false; p.waiting = false; p.status = 'idle'; p.path = []; p.roundPoints = null; }
+  broadcast(l);
+}
+
+function removePlayer(ws) {
+  const l = ws.lobby, p = ws.player;
+  if (!l || !p) return;
+  ws.lobby = ws.player = null;
+  l.players = l.players.filter(q => q !== p);
+  if (!l.players.length) { clearTimeout(l.timer); lobbies.delete(l.code); return; }
+  if (l.hostId === p.id) l.hostId = l.players[0].id;
+  if (l.first && l.first.id === p.id && l.state === 'playing') return endRound(l);
+  if (l.state === 'playing') checkRoundEnd(l); else broadcast(l);
+}
+
+const handlers = {
+  create(ws, m) {
+    if (ws.lobby) return;
+    const l = { code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
+    const p = newPlayer(ws, m.name, l);
+    l.players.push(p); l.hostId = p.id;
+    lobbies.set(l.code, l);
+    ws.lobby = l; ws.player = p;
+    broadcast(l);
+  },
+  join(ws, m) {
+    if (ws.lobby) return;
+    const l = lobbies.get(String(m.code || '').toUpperCase().trim());
+    if (!l) return send(ws, { t: 'error', msg: 'Lobby not found' });
+    if (l.players.length >= l.settings.playerLimit) return send(ws, { t: 'error', msg: 'Lobby is full' });
+    const p = newPlayer(ws, m.name, l);
+    if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
+    l.players.push(p);
+    ws.lobby = l; ws.player = p;
+    broadcast(l);
+  },
+  leave(ws) { removePlayer(ws); send(ws, { t: 'left' }); },
+  ready(ws) { const l = ws.lobby; if (l.state !== 'lobby') return; ws.player.ready = !ws.player.ready; broadcast(l); },
+  settings(ws, m) {
+    const l = ws.lobby;
+    if (l.hostId !== ws.player.id || l.state !== 'lobby') return;
+    const s = m.settings || {}, cur = l.settings;
+    l.settings = {
+      playerLimit: Math.max(l.players.length, clamp(s.playerLimit, 1, 4, cur.playerLimit)),
+      mode: MODES.includes(s.mode) ? s.mode : cur.mode,
+      timeLimit: clamp(s.timeLimit, 5, 60, cur.timeLimit),
+      bonusTime: clamp(s.bonusTime, 5, 60, cur.bonusTime),
+      target: clamp(s.target, 1, 100, cur.target),
+      rounds: clamp(s.rounds, 1, 100, cur.rounds),
+      undo: !!s.undo,
+    };
+    broadcast(l);
+  },
+  start(ws) { const l = ws.lobby; if (l.hostId === ws.player.id && l.state === 'lobby') startRound(l); },
+  next(ws) {
+    const l = ws.lobby;
+    if (l.hostId !== ws.player.id || l.state !== 'roundEnd') return;
+    if (l.gameOver) toLobby(l); else startRound(l);
+  },
+  word(ws, m) {
+    const l = ws.lobby, p = ws.player;
+    if (l.state !== 'playing' || p.status !== 'playing') return;
+    const w = String(m.word || '').toUpperCase();
+    const last = p.path[p.path.length - 1];
+    if (!/^[A-Z]{4}$/.test(w)) return send(ws, { t: 'reject', msg: 'Enter a 4-letter word' });
+    if (!oneLetterApart(w, last)) return send(ws, { t: 'reject', msg: 'Change exactly one letter' });
+    if (!WORDS.has(w)) return send(ws, { t: 'reject', msg: 'Not in word list' });
+    p.path.push(w);
+    if (w === TARGET) {
+      p.status = 'finished'; p.finishedAt = Date.now();
+      if (l.settings.mode === 'fts' && !l.first) {
+        l.first = { id: p.id, name: p.name, len: p.path.length - 1 };
+        setTimer(l, l.settings.bonusTime * 1000, () => endRound(l));
+      }
+    }
+    checkRoundEnd(l);
+  },
+  undo(ws) {
+    const l = ws.lobby, p = ws.player;
+    if (l.state !== 'playing' || p.status !== 'playing' || !l.settings.undo || p.path.length < 2) return;
+    p.path.pop();
+    broadcast(l);
+  },
+  giveup(ws) {
+    const l = ws.lobby, p = ws.player;
+    if (l.state !== 'playing' || p.status !== 'playing') return;
+    p.status = 'gaveup';
+    checkRoundEnd(l);
+  },
+};
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const PUBLIC = path.join(__dirname, 'public');
+const server = http.createServer((req, res) => {
+  const url = req.url.split('?')[0];
+  if (url === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  const file = path.join(PUBLIC, path.normalize(url === '/' ? '/index.html' : url));
+  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  });
+});
+
+const wss = new WebSocketServer({ server, maxPayload: 4096 });
+wss.on('connection', ws => {
+  ws.alive = true;
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', raw => {
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    const h = m && Object.prototype.hasOwnProperty.call(handlers, m.t) && handlers[m.t];
+    if (!h) return;
+    if (!ws.lobby && m.t !== 'create' && m.t !== 'join') return;
+    try { h(ws, m); } catch (e) { console.error(e); }
+  });
+  ws.on('close', () => removePlayer(ws));
+});
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) { ws.terminate(); continue; }
+    ws.alive = false; ws.ping();
+  }
+}, 25000);
+
+server.listen(PORT, () => console.log(`Poople Party listening on ${PORT} (${WORDS.size} words)`));

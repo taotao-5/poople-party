@@ -1,0 +1,275 @@
+(() => {
+  const TARGET = 'POOP';
+  const app = document.getElementById('app');
+  const kb = document.getElementById('kb');
+  const ICON = {
+    undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+    flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>',
+  };
+  const MODES = {
+    fastest: ['Fastest wins', 'First player to reach POOP wins the round and scores 1 point.'],
+    shortest: ['Shortest wins', 'Fewest words to reach POOP within the time limit scores 1 point. Ties all score.'],
+    golf: ['Golf', 'Your word count is added to your score each round. Lowest total wins.'],
+    fts: ['Fastest → Shortest', 'First to POOP wins unless someone finishes with a shorter path in the bonus time.'],
+  };
+
+  let ws = null, S = null, offset = 0;
+  let name = localStorage.getItem('poople-name') || '';
+  let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, lastKey = '';
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const me = () => S.players.find(p => p.id === S.you);
+  const isHost = () => S.hostId === S.you;
+  const golf = () => S.settings.mode === 'golf';
+  const secsLeft = () => (S.endsAt ? Math.max(0, Math.ceil((S.endsAt - (Date.now() + offset)) / 1000)) : null);
+
+  function connect(first) {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    ws.onopen = () => ws.send(JSON.stringify(first));
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'state') {
+        offset = m.now - Date.now();
+        const mine = m.players.find(p => p.id === m.you) || {};
+        const key = [m.state, m.round, mine.status, (mine.path || []).length].join();
+        if (key !== lastKey) { typed = ''; msg = ''; lastKey = key; }
+        if (m.state !== 'lobby') settingsOpen = false;
+        S = m; render();
+      } else if (m.t === 'error') { error = m.msg; ws.close(); }
+      else if (m.t === 'reject') { flash(m.msg); }
+    };
+    ws.onclose = () => { if (S) error = 'Disconnected from lobby'; S = null; ws = null; render(); };
+  }
+  const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+  function flash(text) {
+    msg = text; shake = true; render(); shake = false;
+    clearTimeout(msgTimer); msgTimer = setTimeout(() => { msg = ''; render(); }, 1800);
+  }
+
+  function tiles(word, opts = {}) {
+    let h = '';
+    for (let i = 0; i < 4; i++) {
+      const c = word[i] || '';
+      const cls = opts.input ? (i === word.length ? 'cursor' : '') : (c === TARGET[i] ? 'hit' : 'filled');
+      h += `<div class="tile ${cls}">${c}</div>`;
+    }
+    return `<div class="wrow ${opts.shake ? 'shake' : ''}">${h}</div>`;
+  }
+  const board = (path, small) => `<div class="board ${small ? 'small' : ''}">${path.map(w => tiles(w)).join('')}</div>`;
+
+  function sorted() {
+    const act = S.players.filter(p => !p.waiting).sort((a, b) => (golf() ? a.score - b.score : b.score - a.score));
+    return [act, S.players.filter(p => p.waiting)];
+  }
+  function statusText(p) {
+    if (p.waiting) return 'Joins next round';
+    if (p.status === 'gaveup') return '🏳️ Gave up';
+    const mode = S.settings.mode;
+    if (mode === 'shortest' && S.state !== 'roundEnd') return p.status === 'finished' ? 'Finished' : p.id === S.you ? `${p.count} word${p.count === 1 ? '' : 's'}` : '?';
+    if (p.status === 'finished') return `Finished in ${p.count}`;
+    return `${p.count} word${p.count === 1 ? '' : 's'}`;
+  }
+  function sidebar() {
+    const [act, wait] = sorted();
+    const row = p => `<div class="srow ${p.id === S.you ? 'me' : ''} ${p.waiting ? 'waiting' : ''}">
+      <div class="score">${p.waiting ? '–' : p.score}</div>
+      <div class="sinfo"><div class="sname">${esc(p.name)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="sstat">${statusText(p)}</div></div></div>`;
+    return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}</div>`;
+  }
+  function goalText() {
+    const s = S.settings;
+    return golf() ? `Round ${S.round} of ${s.rounds}` : `Round ${S.round} · first to ${s.target}`;
+  }
+
+  function home() {
+    return `<div class="center">
+      <div class="logo">${tiles(TARGET)}</div>
+      <div class="title">Poople Party</div>
+      <div class="subtitle">Change one letter at a time to reach POOP. Race your friends.</div>
+      <div class="card">
+        <label class="label" for="name">Username</label>
+        <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(name)}">
+        <button class="btn primary" id="create">Create lobby</button>
+        <div class="divider"></div>
+        <label class="label" for="code">Join a lobby</label>
+        <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
+        <button class="btn" id="join">Join lobby</button></div>
+        <div class="error">${esc(error)}</div>
+      </div></div>`;
+  }
+  function summary() {
+    const s = S.settings, m = s.mode;
+    const parts = [MODES[m][0]];
+    if (m === 'shortest' || m === 'golf') parts.push(`${s.timeLimit}s time limit`);
+    if (m === 'fts') parts.push(`${s.bonusTime}s bonus time`);
+    parts.push(m === 'golf' ? `best of ${s.rounds} rounds` : `first to ${s.target}`);
+    parts.push(`up to ${s.playerLimit} player${s.playerLimit === 1 ? '' : 's'}`, s.undo ? 'undo on' : 'undo off');
+    return parts.join(' · ');
+  }
+  function lobby() {
+    const p = me();
+    return `<div class="center">
+      <div class="code-box"><div class="hint">Lobby code — share it to invite players</div>
+      <div class="code" id="copy" title="Click to copy">${S.code}</div></div>
+      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+        <span class="pill ${q.ready ? 'on' : ''}">${q.ready ? 'Ready' : 'Not ready'}</span></div>`).join('')}</div>
+      <div class="summary">${esc(summary())}</div>
+      <div class="row" style="margin-top:22px">
+        <button class="btn" id="ready">${p.ready ? 'Unready' : 'Ready'}</button>
+        ${isHost() ? '<button class="btn primary" id="start">Start game</button>' : ''}
+        <button class="btn" id="leave">Leave</button>
+      </div>
+      ${isHost() ? '' : '<div class="hint" style="margin-top:14px">Waiting for the host to start the game</div>'}
+      ${isHost() ? `<button class="btn fab" id="menu" title="Lobby settings" aria-label="Lobby settings">${ICON.menu}</button>` : ''}
+      ${settingsOpen && isHost() ? settingsModal() : ''}
+    </div>`;
+  }
+  function settingsModal() {
+    const s = S.settings, m = s.mode;
+    const num = (id, label, v, lo, hi) => `<label class="field">${label}<input class="input" type="number" id="s-${id}" min="${lo}" max="${hi}" value="${v}"></label>`;
+    return `<div class="overlay" id="ov"><div class="modal">
+      <h2>Lobby settings</h2>
+      ${num('playerLimit', 'Player limit', s.playerLimit, 1, 4)}
+      <label class="field">Scoring system<select class="input" id="s-mode">${Object.keys(MODES).map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${MODES[k][0]}</option>`).join('')}</select></label>
+      <div class="modedesc">${MODES[m][1]}</div>
+      ${m === 'shortest' || m === 'golf' ? num('timeLimit', 'Time limit (seconds)', s.timeLimit, 5, 60) : ''}
+      ${m === 'fts' ? num('bonusTime', 'Bonus time limit (seconds)', s.bonusTime, 5, 60) : ''}
+      ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, 1, 100)}
+      <label class="field">Undos allowed<input type="checkbox" id="s-undo" ${s.undo ? 'checked' : ''}></label>
+      <button class="btn primary" id="closeSettings">Done</button>
+    </div></div>`;
+  }
+
+  function game() {
+    const p = me(), s = S.settings, t = secsLeft();
+    let top = `<div class="heading">${esc(S.startWord)} → POOP</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
+    if (S.first) top += `<div class="banner">${esc(S.first.name)} finished in ${S.first.len}!</div>`;
+    if (t != null) top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
+    let body;
+    if (p.waiting) body = `<div class="done">Round in progress — you'll join the next round.</div>`;
+    else {
+      const playing = p.status === 'playing';
+      body = `<div class="actions">
+        ${s.undo ? `<button class="btn" id="undo" ${playing && p.path.length > 1 ? '' : 'disabled'}>${ICON.undo} Undo</button>` : ''}
+        <button class="btn" id="giveup" ${playing ? '' : 'disabled'}>${ICON.flag} Give up</button></div>
+        <div class="board" id="board">${p.path.map(w => tiles(w)).join('')}${playing ? tiles(typed, { input: true, shake }) : ''}</div>
+        <div class="msg">${esc(msg)}</div>
+        ${playing ? '' : `<div class="done">${p.status === 'finished' ? `Finished in ${p.count}!` : '🏳️ You gave up.'} Waiting for the round to end…</div>`}`;
+    }
+    return `<div class="game">${sidebar()}<div class="main">${top}${body}</div></div>
+      ${S.state === 'countdown' ? `<div class="count"><div class="sub">${goalText()}</div><div class="n" id="timer">${t || 1}</div></div>` : ''}`;
+  }
+
+  function roundEnd() {
+    const [act] = sorted(), t = secsLeft();
+    const winners = S.players.filter(p => S.winners.includes(p.id)).map(p => p.name);
+    const title = S.gameOver ? `${winners.map(esc).join(' & ')} win${winners.length === 1 ? 's' : ''} the game!` : `Round ${S.round} results`;
+    const cards = act.map(p => {
+      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : '🏳️ Gave up';
+      return `<div class="pboard ${S.gameOver && S.winners.includes(p.id) ? 'win' : ''}">
+        <div class="pname">${esc(p.name)}</div><div class="pts">+${p.roundPoints}</div>
+        ${board(p.path, true)}<div class="plen">${len} · total ${p.score}</div></div>`;
+    }).join('');
+    const foot = S.gameOver
+      ? (isHost() ? '<button class="btn primary" id="next">Back to lobby</button>' : '<span class="hint">Waiting for the host to return to the lobby</span>')
+      : `<span class="hint">Next round in <b id="timer">${t}</b>s</span>${isHost() ? '<button class="btn primary" id="next">Next round</button>' : ''}`;
+    return `<div class="game">${sidebar()}<div class="main"></div></div>
+      <div class="overlay"><div class="modal wide">
+        <h2 class="center-text">${title}</h2>
+        <div class="boards">${cards}</div>
+        <div class="shortest"><div class="label">Shortest path (${S.shortest.length - 1} word${S.shortest.length === 2 ? '' : 's'})</div>
+          <div class="board small"><div class="paths">${S.shortest.map(w => tiles(w)).join('')}</div></div></div>
+        <div class="footer">${foot}</div>
+      </div></div>`;
+  }
+
+  function render() {
+    const focused = document.activeElement && document.activeElement.id;
+    const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
+    const codeVal = (document.getElementById('code') || {}).value;
+    app.innerHTML = !S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game();
+    if (!S) {
+      if (codeVal) document.getElementById('code').value = codeVal;
+      if (keep) { const el = document.getElementById(keep.id); el.value = keep.v; el.focus(); }
+    } else if (focused && focused.startsWith('s-')) {
+      const el = document.getElementById(focused); if (el) el.focus();
+    }
+    const b = document.getElementById('board');
+    if (b) b.lastElementChild.scrollIntoView({ block: 'nearest' });
+  }
+
+  function readSettings() {
+    const g = id => document.getElementById('s-' + id);
+    const s = { ...S.settings };
+    for (const k of ['playerLimit', 'timeLimit', 'bonusTime', 'rounds', 'target']) if (g(k) && g(k).value !== '') s[k] = Number(g(k).value);
+    s.mode = g('mode').value; s.undo = g('undo').checked;
+    return s;
+  }
+  function enter(kind) {
+    name = document.getElementById('name').value.trim();
+    const code = document.getElementById('code').value.trim().toUpperCase();
+    if (!name) { error = 'Enter a username first'; return render(); }
+    if (kind === 'join' && code.length !== 4) { error = 'Enter a 4-letter lobby code'; return render(); }
+    localStorage.setItem('poople-name', name);
+    error = '';
+    connect(kind === 'join' ? { t: 'join', name, code } : { t: 'create', name });
+  }
+
+  app.addEventListener('click', e => {
+    const b = e.target.closest('button, #copy, #ov, #board');
+    if (!b) return;
+    if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; render(); } return; }
+    switch (b.id) {
+      case 'create': return enter('create');
+      case 'join': return enter('join');
+      case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
+      case 'ready': return send({ t: 'ready' });
+      case 'start': return send({ t: 'start' });
+      case 'leave': S = null; error = ''; ws && ws.close(); return;
+      case 'menu': settingsOpen = true; return render();
+      case 'closeSettings': send({ t: 'settings', settings: readSettings() }); settingsOpen = false; return render();
+      case 'undo': typed = ''; return send({ t: 'undo' });
+      case 'giveup': return send({ t: 'giveup' });
+      case 'next': return send({ t: 'next' });
+      case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
+    }
+  });
+  app.addEventListener('change', e => {
+    if (e.target.id && e.target.id.startsWith('s-')) send({ t: 'settings', settings: readSettings() });
+  });
+  app.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'code') enter('join');
+    else if (e.target.id === 'name') enter(document.getElementById('code').value.trim() ? 'join' : 'create');
+  });
+
+  function key(k) {
+    if (!S || S.state !== 'playing') return;
+    const p = me();
+    if (!p || p.status !== 'playing') return;
+    if (k === 'Enter') {
+      if (typed.length < 4) return flash('Not enough letters');
+      send({ t: 'word', word: typed });
+    } else if (k === 'Backspace') { typed = typed.slice(0, -1); render(); }
+    else if (/^[a-zA-Z]$/.test(k) && typed.length < 4) { typed += k.toUpperCase(); render(); }
+  }
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.matches && e.target.matches('input:not(#kb), select')) return;
+    if (e.target === kb && e.key.length === 1) return; // handled by input event
+    if (e.key === 'Enter' || e.key === 'Backspace' || e.key.length === 1) { key(e.key); if (e.key !== ' ') e.preventDefault(); }
+  });
+  kb.addEventListener('input', () => { for (const c of kb.value) key(c); kb.value = ''; });
+
+  setInterval(() => {
+    const el = document.getElementById('timer');
+    if (el && S) {
+      const t = secsLeft();
+      if (t != null) { el.textContent = S.state === 'countdown' ? (t || 1) : t; if (S.state === 'playing') el.classList.toggle('low', t <= 5); }
+    }
+  }, 200);
+
+  render();
+})();
