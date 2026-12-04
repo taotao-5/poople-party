@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Poople Party</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💩</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,11 +12,12 @@
 </head>
 <body>
 <div id="app"></div>
+<button id="chat-peek" type="button" hidden></button>
 <div id="chat" hidden>
   <button id="chat-head" type="button"><span>Chat</span><span id="chat-unread" hidden></span><span id="chat-caret"></span></button>
   <div id="chat-body">
     <div id="chat-log" aria-live="polite"></div>
-    <form id="chat-form"><input id="chat-input" class="input" maxlength="200" placeholder="Type a message" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+    <form id="chat-form"><input id="chat-input" class="input" maxlength="200" placeholder="Type a message" autocomplete="off" enterkeyhint="send"><button class="btn" type="submit">Send</button></form>
   </div>
 </div>
 <input id="kb" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-hidden="true">

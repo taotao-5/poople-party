@@ -21,7 +21,8 @@
 
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
   const chatInput = document.getElementById('chat-input'), chatUnread = document.getElementById('chat-unread');
-  let unread = 0;
+  const chatPeek = document.getElementById('chat-peek');
+  let unread = 0, peekTimer = 0;
   let session = null, reconnecting = false, retryTimer = 0, downSince = 0, syncTimer = 0;
   try { session = JSON.parse(sessionStorage.getItem('poople-session')); } catch {}
   const saveSession = v => { session = v; if (v) sessionStorage.setItem('poople-session', JSON.stringify(v)); else sessionStorage.removeItem('poople-session'); };
@@ -38,17 +39,41 @@
       chatLog.append(d);
     }
     chatLog.scrollTop = chatLog.scrollHeight;
-    if (chatEl.classList.contains('closed')) { unread += entries.filter(m => !m.sys).length; showUnread(); }
+    const said = entries.filter(m => !m.sys);
+    if (chatEl.classList.contains('closed') && said.length) {
+      unread += said.length; showUnread();
+      const m = said[said.length - 1];
+      if (S && m.id !== S.you) {
+        const b = document.createElement('b');
+        b.textContent = m.name + ': '; chatPeek.replaceChildren(b, m.text); chatPeek.hidden = false;
+        clearTimeout(peekTimer); peekTimer = setTimeout(() => { chatPeek.hidden = true; }, 4000);
+      }
+    }
   }
   function showUnread() { chatUnread.hidden = !unread; chatUnread.textContent = unread; }
-  function resetChat() { chatLog.innerHTML = '<div class="empty">No messages yet</div>'; unread = 0; showUnread(); chatInput.value = ''; }
-  document.getElementById('chat-head').addEventListener('click', () => {
+  function resetChat() { chatPeek.hidden = true; chatLog.innerHTML = '<div class="empty">No messages yet</div>'; unread = 0; showUnread(); chatInput.value = ''; }
+  function toggleChat() {
+    chatPeek.hidden = true;
     if (!chatEl.classList.toggle('closed')) { unread = 0; showUnread(); chatLog.scrollTop = chatLog.scrollHeight; chatInput.focus(); }
-  });
+    else chatInput.blur();
+  }
+  document.getElementById('chat-head').addEventListener('click', toggleChat);
+  chatPeek.addEventListener('click', toggleChat);
+  // Keep the open chat above the on-screen keyboard.
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => {
+      const st = document.documentElement.style;
+      st.setProperty('--vvh', vv.height + 'px');
+      st.setProperty('--kb', Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + 'px');
+    };
+    vv.addEventListener('resize', () => { fit(); chatLog.scrollTop = chatLog.scrollHeight; }); vv.addEventListener('scroll', fit); fit();
+  }
   document.getElementById('chat-form').addEventListener('submit', e => {
     e.preventDefault();
     const text = chatInput.value.trim();
     if (text) { send({ t: 'chat', text }); chatInput.value = ''; }
+    chatInput.focus();
   });
   chatInput.addEventListener('keydown', e => { if (e.key === 'Escape') chatInput.blur(); });
 
@@ -255,7 +280,7 @@
     const focused = document.activeElement && document.activeElement.id;
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
-    chatEl.hidden = !S;
+    chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     app.innerHTML = (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
     if (!S && !reconnecting) {

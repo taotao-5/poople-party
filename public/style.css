@@ -55,7 +55,9 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* chat */
 #chat { position: fixed; right: 14px; bottom: 14px; width: 212px; z-index: 30; background: #fff; border: 1.5px solid var(--border); border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.08); overflow: hidden; }
-#chat[hidden] { display: none; }
+#chat[hidden], #chat-peek[hidden] { display: none; }
+#chat-peek { position: fixed; right: 14px; bottom: 62px; z-index: 30; max-width: min(280px, calc(100vw - 28px)); padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.12); font: inherit; font-size: 14px; color: var(--text); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-peek b { color: var(--brown); }
 #chat-head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: var(--tile); border: 0; font-size: 14px; font-weight: 700; color: var(--text); }
 #chat-caret { margin-left: auto; color: var(--muted); }
 #chat-caret::after { content: "▾"; }
@@ -126,6 +128,18 @@ button:disabled { opacity: .45; cursor: default; }
   .srow { flex: 1 1 140px; }
   .tile { width: 50px; height: 50px; font-size: 23px; }
   .actions .btn { min-width: 120px; }
-  #chat { right: 10px; bottom: 10px; width: min(260px, calc(100vw - 90px)); }
-  #chat-log { height: 150px; }
+  #chat { right: 10px; bottom: 10px; width: auto; }
+  #chat.closed { border-radius: 999px; border-color: var(--brown); box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  #chat.closed #chat-head { background: var(--brown); color: #fff; padding: 13px 20px; font-size: 16px; }
+  #chat.closed #chat-caret { display: none; }
+  #chat.closed #chat-unread { background: #fff; color: var(--brown); font-weight: 800; }
+  #chat:not(.closed) { left: 0; right: 0; bottom: var(--kb, 0px); border-radius: 16px 16px 0 0; border-width: 1.5px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18); }
+  #chat-head { padding: 14px 16px; font-size: 16px; }
+  #chat-caret::after { content: "✕"; font-size: 18px; }
+  #chat-log { height: min(42vh, calc(var(--vvh, 100vh) - 140px)); font-size: 16px; padding: 10px 16px; gap: 6px; }
+  #chat-log .sys, #chat-log .empty { font-size: 14px; }
+  #chat-form { padding: 10px; gap: 8px; }
+  #chat-form .input { font-size: 16px; padding: 11px 12px; }
+  #chat-form .btn { font-size: 16px; padding: 11px 18px; }
+  #chat-peek { right: 10px; bottom: 68px; font-size: 15px; padding: 10px 14px; }
 }
