@@ -12,6 +12,13 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="chat" hidden>
+  <button id="chat-head" type="button"><span>Chat</span><span id="chat-unread" hidden></span><span id="chat-caret"></span></button>
+  <div id="chat-body">
+    <div id="chat-log" aria-live="polite"></div>
+    <form id="chat-form"><input id="chat-input" class="input" maxlength="200" placeholder="Type a message" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+  </div>
+</div>
 <input id="kb" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-hidden="true">
 <script src="client.js"></script>
 </body>

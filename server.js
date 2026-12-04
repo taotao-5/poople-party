@@ -83,6 +83,11 @@ function view(l, me) {
     })),
   };
 }
+function chat(l, entry) {
+  l.chat.push(entry);
+  if (l.chat.length > 50) l.chat.shift();
+  for (const p of l.players) send(p.ws, { t: 'chat', entries: [entry] });
+}
 function broadcast(l) { for (const p of l.players) send(p.ws, view(l, p)); }
 function setTimer(l, ms, fn) {
   clearTimeout(l.timer);
@@ -176,6 +181,7 @@ function removePlayer(ws) {
   l.players = l.players.filter(q => q !== p);
   if (!l.players.length) { clearTimeout(l.timer); lobbies.delete(l.code); return; }
   if (l.hostId === p.id) l.hostId = l.players[0].id;
+  chat(l, { sys: true, text: `${p.name} left` });
   if (l.first && l.first.id === p.id && l.state === 'playing') return endRound(l);
   if (l.state === 'playing') checkRoundEnd(l); else broadcast(l);
 }
@@ -183,7 +189,7 @@ function removePlayer(ws) {
 const handlers = {
   create(ws, m) {
     if (ws.lobby) return;
-    const l = { code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
+    const l = { code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
     const p = newPlayer(ws, m.name, l);
     l.players.push(p); l.hostId = p.id;
     lobbies.set(l.code, l);
@@ -199,7 +205,16 @@ const handlers = {
     if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
     l.players.push(p);
     ws.lobby = l; ws.player = p;
+    send(ws, { t: 'chat', entries: l.chat });
+    chat(l, { sys: true, text: `${p.name} joined` });
     broadcast(l);
+  },
+  chat(ws, m) {
+    const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const now = Date.now();
+    if (!text || now - (ws.lastChat || 0) < 300) return;
+    ws.lastChat = now;
+    chat(ws.lobby, { id: ws.player.id, name: ws.player.name, text });
   },
   leave(ws) { removePlayer(ws); send(ws, { t: 'left' }); },
   ready(ws) { const l = ws.lobby; if (l.state !== 'lobby') return; ws.player.ready = !ws.player.ready; broadcast(l); },

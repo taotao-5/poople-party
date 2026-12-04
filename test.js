@@ -8,8 +8,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client() {
   const ws = new WebSocket(`ws://localhost:${PORT}`);
-  const c = { ws, s: null, rejects: [], send: m => ws.send(JSON.stringify(m)) };
-  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'error') c.error = m.msg; });
+  const c = { ws, s: null, rejects: [], chat: [], send: m => ws.send(JSON.stringify(m)) };
+  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'chat') c.chat.push(...m.entries); else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'error') c.error = m.msg; });
   c.me = () => c.s.players.find(p => p.id === c.s.you);
   c.until = async f => { for (let i = 0; i < 200; i++) { if (c.s && f(c.s)) return; await sleep(10); } throw new Error('timeout waiting for state'); };
   return new Promise(r => ws.on('open', () => r(c)));
@@ -131,6 +131,19 @@ const close = cs => cs.forEach(c => c.ws.close());
   const x = await client(); x.send({ t: 'join', name: 'X', code: cs[0].s.code });
   await sleep(100); assert.strictEqual(x.error, 'Lobby is full');
   close(cs);
+
+  // chat: delivered to everyone, trimmed, history for late joiners, join/leave notices
+  cs = await lobby(2, {});
+  cs[0].send({ t: 'chat', text: '  hello   there ' + 'x'.repeat(300) });
+  await sleep(100);
+  const got = cs[1].chat.find(m => !m.sys);
+  assert.strictEqual(got.name, 'A'); assert.strictEqual(got.text.length, 200); assert.ok(got.text.startsWith('hello there'));
+  assert.ok(cs[0].chat.some(m => m.sys && m.text === 'B joined'));
+  const lc = await client(); lc.send({ t: 'join', name: 'C', code: cs[0].s.code }); await lc.until(s => s.code);
+  assert.ok(lc.chat.some(m => !m.sys && m.name === 'A'));
+  cs[1].ws.close(); await sleep(100);
+  assert.ok(cs[0].chat.some(m => m.sys && m.text === 'B left'));
+  close([cs[0], lc]);
 
   console.log('ALL TESTS PASSED');
   srv.kill(); process.exit(0);

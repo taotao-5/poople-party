@@ -19,6 +19,33 @@
   let name = localStorage.getItem('poople-name') || '';
   let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, lastKey = '';
 
+  const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
+  const chatInput = document.getElementById('chat-input'), chatUnread = document.getElementById('chat-unread');
+  let unread = 0;
+  if (window.innerWidth <= 700) chatEl.classList.add('closed');
+  function addChat(entries) {
+    const empty = chatLog.querySelector('.empty'); if (empty && entries.length) empty.remove();
+    for (const m of entries) {
+      const d = document.createElement('div');
+      if (m.sys) { d.className = 'sys'; d.textContent = m.text; }
+      else { const w = document.createElement('span'); w.className = 'who'; w.textContent = m.name + ': '; d.append(w, m.text); }
+      chatLog.append(d);
+    }
+    chatLog.scrollTop = chatLog.scrollHeight;
+    if (chatEl.classList.contains('closed')) { unread += entries.filter(m => !m.sys).length; showUnread(); }
+  }
+  function showUnread() { chatUnread.hidden = !unread; chatUnread.textContent = unread; }
+  function resetChat() { chatLog.innerHTML = '<div class="empty">No messages yet</div>'; unread = 0; showUnread(); chatInput.value = ''; }
+  document.getElementById('chat-head').addEventListener('click', () => {
+    if (!chatEl.classList.toggle('closed')) { unread = 0; showUnread(); chatLog.scrollTop = chatLog.scrollHeight; chatInput.focus(); }
+  });
+  document.getElementById('chat-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = chatInput.value.trim();
+    if (text) { send({ t: 'chat', text }); chatInput.value = ''; }
+  });
+  chatInput.addEventListener('keydown', e => { if (e.key === 'Escape') chatInput.blur(); });
+
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const me = () => S.players.find(p => p.id === S.you);
   const isHost = () => S.hostId === S.you;
@@ -26,6 +53,7 @@
   const secsLeft = () => (S.endsAt ? Math.max(0, Math.ceil((S.endsAt - (Date.now() + offset)) / 1000)) : null);
 
   function connect(first) {
+    resetChat();
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     ws.onopen = () => ws.send(JSON.stringify(first));
     ws.onmessage = e => {
@@ -37,7 +65,8 @@
         if (key !== lastKey) { typed = ''; msg = ''; lastKey = key; }
         if (m.state !== 'lobby') settingsOpen = false;
         S = m; render();
-      } else if (m.t === 'error') { error = m.msg; ws.close(); }
+      } else if (m.t === 'chat') { addChat(m.entries); }
+      else if (m.t === 'error') { error = m.msg; ws.close(); }
       else if (m.t === 'reject') { flash(m.msg); }
     };
     ws.onclose = () => { if (S) error = 'Disconnected from lobby'; S = null; ws = null; render(); };
@@ -190,6 +219,7 @@
     const focused = document.activeElement && document.activeElement.id;
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
+    chatEl.hidden = !S;
     app.innerHTML = !S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game();
     if (!S) {
       if (codeVal) document.getElementById('code').value = codeVal;
