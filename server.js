@@ -11,6 +11,10 @@ const ROUND_END_MS = Number(process.env.ROUND_END_MS || 10000);
 // How long a disconnected player keeps their seat (refresh, mobile tab switch).
 const GRACE_MS = Number(process.env.GRACE_MS || 60000);
 const GIVE_UP_PENALTY = 5;
+// Owner-only hint: enabled only when HINT_KEY is set in the server environment.
+const HINT_KEY = process.env.HINT_KEY || '';
+const sha = s => crypto.createHash('sha256').update(String(s)).digest();
+const hintOk = k => !!HINT_KEY && typeof k === 'string' && crypto.timingSafeEqual(sha(k), sha(HINT_KEY));
 
 const WORDS = new Set(fs.readFileSync(path.join(__dirname, 'words.txt'), 'utf8').toUpperCase().split(/\s+/).filter(w => /^[A-Z]{4}$/.test(w)));
 WORDS.add(TARGET);
@@ -308,6 +312,13 @@ const handlers = {
     if (l.state !== 'playing' || p.status !== 'playing' || !l.settings.undo || p.path.length < 2) return;
     p.path.pop();
     broadcast(l);
+  },
+  hint(ws, m) {
+    const l = ws.lobby, p = ws.player;
+    if (!hintOk(m.key)) return;
+    if (l.state !== 'playing' || p.status !== 'playing') return send(ws, { t: 'hint', ok: true });
+    const last = p.path[p.path.length - 1];
+    if (DIST.has(last)) send(ws, { t: 'hint', ok: true, from: last, path: shortestPath(last) });
   },
   giveup(ws) {
     const l = ws.lobby, p = ws.player;

@@ -3,13 +3,13 @@ const { spawn } = require('child_process');
 const assert = require('assert');
 const WebSocket = require('ws');
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30 }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30, HINT_KEY: 'test-key' }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client() {
   const ws = new WebSocket(`ws://localhost:${PORT}`);
   const c = { ws, s: null, rejects: [], chat: [], send: m => ws.send(JSON.stringify(m)) };
-  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'chat') c.chat.push(...m.entries); else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'session') c.session = m; else if (m.t === 'error') c.error = m.msg; });
+  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'chat') c.chat.push(...m.entries); else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'session') c.session = m; else if (m.t === 'hint') c.hint = m; else if (m.t === 'error') c.error = m.msg; });
   c.me = () => c.s.players.find(p => p.id === c.s.you);
   c.until = async f => { for (let i = 0; i < 200; i++) { if (c.s && f(c.s)) return; await sleep(10); } throw new Error('timeout waiting for state'); };
   return new Promise(r => ws.on('open', () => r(c)));
@@ -144,6 +144,18 @@ const close = cs => cs.forEach(c => c.ws.close());
   cs[1].ws.close(); await sleep(100);
   assert.ok(cs[0].chat.some(m => m.sys && m.text === 'B left'));
   close([cs[0], lc]);
+
+  // owner hint: only answered for the server's key, and only to the asker
+  cs = await lobby(2, { mode: 'ranked' });
+  cs[1].send({ t: 'hint', key: 'wrong' }); cs[1].send({ t: 'hint' }); cs[1].send({ t: 'hint', key: ['test-key'] });
+  const h1 = solve(cs[0].s.startWord, true)[0];
+  cs[0].send({ t: 'word', word: h1 }); cs[0].send({ t: 'hint', key: 'test-key' });
+  await sleep(100);
+  assert.strictEqual(cs[1].hint, undefined);
+  assert.strictEqual(cs[0].hint.from, h1); assert.strictEqual(cs[0].hint.path[0], h1);
+  assert.strictEqual(cs[0].hint.path[cs[0].hint.path.length - 1], 'POOP');
+  assert.strictEqual(cs[0].hint.path.length, solve(h1).length + 1);
+  for (const c of cs) c.send({ t: 'leave' });
 
   // reconnect: a dropped player keeps seat, score and path if they resume within the grace period
   cs = await lobby(2, { mode: 'ranked', target: 200 });

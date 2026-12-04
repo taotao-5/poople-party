@@ -21,6 +21,10 @@
   const leaveBtn = () => `<button class="btn leave-btn ${confirmLeave ? 'danger' : ''}" id="leavegame">${confirmLeave ? 'Tap again to leave' : 'Leave game'}</button>`;
   const inviteLink = () => location.origin + '/?code=' + S.code;
   const setUrl = code => { try { history.replaceState(null, '', code ? '/?code=' + code : '/'); } catch {} };
+  // Owner-only hint: unlocked per browser by opening /?key=<passcode>; the server checks the passcode.
+  let hintKey = localStorage.getItem('poople-key') || '', hint = null;
+  { const k = new URLSearchParams(location.search).get('key');
+    if (k != null) { hintKey = k === 'off' ? '' : k; if (hintKey) localStorage.setItem('poople-key', hintKey); else localStorage.removeItem('poople-key'); try { history.replaceState(null, '', linkCode ? '/?code=' + linkCode : '/'); } catch {} } }
   let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, lastKey = '';
 
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
@@ -109,6 +113,7 @@
         S = m; render();
       } else if (m.t === 'session') { saveSession({ code: m.code, token: m.token }); linkCode = ''; setUrl(m.code); }
       else if (m.t === 'chat') { addChat(m.entries); }
+      else if (m.t === 'hint') { hint = m.path ? m : null; render(); }
       else if (m.t === 'error') { error = m.msg; saveSession(null); sock.close(); }
       else if (m.t === 'reject') { const p = S && me(); if (p && opt) { p.path = p.sp; p.count = p.sp.length - 1; opt = null; } flash(m.msg); }
     };
@@ -249,9 +254,11 @@
       const playing = p.status === 'playing';
       body = `<div class="actions">
         ${s.undo ? `<button class="btn" id="undo" ${playing && p.path.length > 1 ? '' : 'disabled'}>${ICON.undo} Undo</button>` : ''}
-        <button class="btn" id="giveup" ${playing ? '' : 'disabled'}>${ICON.flag} Give up</button></div>
+        <button class="btn" id="giveup" ${playing ? '' : 'disabled'}>${ICON.flag} Give up</button>
+        ${hintKey && playing ? '<button class="btn hint-btn" id="hint" title="Shortest path from here">?</button>' : ''}</div>
         <div class="board" id="board">${p.path.map(w => tiles(w)).join('')}${playing && p.path[p.path.length - 1] !== TARGET ? tiles(typed, { input: true, shake }) : ''}</div>
         <div class="msg">${esc(msg)}</div>
+        ${hintKey && playing && hint && hint.from === p.path[p.path.length - 1] ? `<div class="hintpath">${hint.path.length - 1} to go: ${hint.path.slice(1).map(esc).join(' → ')}</div>` : ''}
         ${playing ? '' : `<div class="done">${p.status === 'finished' ? `Finished in ${p.count}!` : '🏳️ You gave up.'} Waiting for the round to end…</div>`}`;
     }
     return `<div class="game">${sidebar()}<div class="main">${top}${body}</div></div>
@@ -343,6 +350,7 @@
         send({ t: 'undo', n: ++sentSeq }); return render();
       }
       case 'giveup': return send({ t: 'giveup' });
+      case 'hint': if (hint && hint.from === me().path[me().path.length - 1]) { hint = null; return render(); } return send({ t: 'hint', key: hintKey });
       case 'next': return send({ t: 'next' });
       case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
     }
