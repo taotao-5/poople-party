@@ -56,6 +56,17 @@ const close = cs => cs.forEach(c => c.ws.close());
   await cs[0].until(s => s.state === 'playing' && s.round === 2); // auto-continue
   close(cs);
 
+  // ranked: n for first, n-1 for second, 0 for giving up; first to 0-200
+  cs = await lobby(3, { mode: 'ranked', target: 200 });
+  assert.strictEqual(cs[0].s.settings.target, 200);
+  await play(cs[2]); await cs[0].until(s => s.players[2].status === 'finished');
+  assert.strictEqual(cs[0].s.state, 'playing');
+  await play(cs[0], true); cs[1].send({ t: 'giveup' });
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [2, 0, 3]);
+  assert.ok(!cs[0].s.gameOver);
+  close(cs);
+
   // shortest: counts hidden, ties both score, give up scores 0; undo not counted
   cs = await lobby(3, { mode: 'shortest' });
   const first = solve(cs[0].s.startWord)[0];

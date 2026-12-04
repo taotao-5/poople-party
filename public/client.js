@@ -9,6 +9,7 @@
   };
   const MODES = {
     fastest: ['Fastest wins', 'First player to reach POOP wins the round and scores 1 point.'],
+    ranked: ['Fastest ranked', 'Everyone races to POOP. With n players, 1st to finish scores n, 2nd scores n-1, and so on.'],
     shortest: ['Shortest wins', 'Fewest words to reach POOP within the time limit scores 1 point. Ties all score.'],
     golf: ['Golf', 'Your word count is added to your score each round. Lowest total wins.'],
     fts: ['Fastest → Shortest', 'First to POOP wins unless someone finishes with a shorter path in the bonus time.'],
@@ -136,7 +137,7 @@
       <div class="modedesc">${MODES[m][1]}</div>
       ${m === 'shortest' || m === 'golf' ? num('timeLimit', 'Time limit (seconds)', s.timeLimit, 5, 60) : ''}
       ${m === 'fts' ? num('bonusTime', 'Bonus time limit (seconds)', s.bonusTime, 5, 60) : ''}
-      ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, 1, 100)}
+      ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, m === 'ranked' ? 0 : 1, m === 'ranked' ? 200 : 100)}
       <label class="field">Undos allowed<input type="checkbox" id="s-undo" ${s.undo ? 'checked' : ''}></label>
       <button class="btn primary" id="closeSettings">Done</button>
     </div></div>`;
@@ -146,7 +147,7 @@
     const p = me(), s = S.settings, t = secsLeft();
     let top = `<div class="heading">${esc(S.startWord)} → POOP</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
     if (S.first) top += `<div class="banner">${esc(S.first.name)} finished in ${S.first.len}!</div>`;
-    if (t != null) top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
+    if (t != null && S.state === 'playing') top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
     let body;
     if (p.waiting) body = `<div class="done">Round in progress — you'll join the next round.</div>`;
     else {
@@ -159,7 +160,7 @@
         ${playing ? '' : `<div class="done">${p.status === 'finished' ? `Finished in ${p.count}!` : '🏳️ You gave up.'} Waiting for the round to end…</div>`}`;
     }
     return `<div class="game">${sidebar()}<div class="main">${top}${body}</div></div>
-      ${S.state === 'countdown' ? `<div class="count"><div class="sub">${goalText()}</div><div class="n" id="timer">${t || 1}</div></div>` : ''}`;
+      ${S.state === 'countdown' ? `<div class="count"><div class="sub">${goalText()}</div><div class="n" id="timer">${Math.max(1, t || 1)}</div></div>` : ''}`;
   }
 
   function roundEnd() {

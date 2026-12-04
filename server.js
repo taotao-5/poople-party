@@ -39,7 +39,7 @@ function oneLetterApart(a, b) {
 }
 
 const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true };
-const MODES = ['fastest', 'shortest', 'golf', 'fts'];
+const MODES = ['fastest', 'ranked', 'shortest', 'golf', 'fts'];
 const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
 
 const lobbies = new Map();
@@ -93,7 +93,7 @@ function setTimer(l, ms, fn) {
 function startRound(l) {
   l.round++;
   l.state = 'countdown';
-  l.first = null; l.shortest = null;
+  l.first = null; l.shortest = null; l.finishSeq = 0;
   l.startWord = START_WORDS[Math.floor(Math.random() * START_WORDS.length)];
   for (const p of l.players) {
     if (p.waiting) { p.waiting = false; if (isGolf(l)) p.score = Math.max(0, ...l.players.filter(q => q !== p && !q.waiting).map(q => q.score)); }
@@ -130,6 +130,9 @@ function endRound(l) {
   if (m === 'fastest') {
     finished.sort((a, b) => a.finishedAt - b.finishedAt);
     if (finished[0]) finished[0].roundPoints = 1;
+  } else if (m === 'ranked') {
+    finished.sort((a, b) => a.finishedAt - b.finishedAt);
+    finished.forEach((p, i) => { p.roundPoints = ps.length - i; });
   } else if (m === 'shortest') {
     const best = Math.min(...finished.map(len));
     for (const p of finished) if (len(p) === best) p.roundPoints = 1;
@@ -204,12 +207,13 @@ const handlers = {
     const l = ws.lobby;
     if (l.hostId !== ws.player.id || l.state !== 'lobby') return;
     const s = m.settings || {}, cur = l.settings;
+    const mode = MODES.includes(s.mode) ? s.mode : cur.mode;
     l.settings = {
       playerLimit: Math.max(l.players.length, clamp(s.playerLimit, 1, 4, cur.playerLimit)),
-      mode: MODES.includes(s.mode) ? s.mode : cur.mode,
+      mode,
       timeLimit: clamp(s.timeLimit, 5, 60, cur.timeLimit),
       bonusTime: clamp(s.bonusTime, 5, 60, cur.bonusTime),
-      target: clamp(s.target, 1, 100, cur.target),
+      target: mode === 'ranked' ? clamp(s.target, 0, 200, cur.target) : clamp(s.target, 1, 100, Math.min(100, Math.max(1, cur.target))),
       rounds: clamp(s.rounds, 1, 100, cur.rounds),
       undo: !!s.undo,
     };
@@ -231,7 +235,7 @@ const handlers = {
     if (!WORDS.has(w)) return send(ws, { t: 'reject', msg: 'Not in word list' });
     p.path.push(w);
     if (w === TARGET) {
-      p.status = 'finished'; p.finishedAt = Date.now();
+      p.status = 'finished'; p.finishedAt = ++l.finishSeq;
       if (l.settings.mode === 'fts' && !l.first) {
         l.first = { id: p.id, name: p.name, len: p.path.length - 1 };
         setTimer(l, l.settings.bonusTime * 1000, () => endRound(l));
