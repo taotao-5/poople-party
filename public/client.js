@@ -22,6 +22,12 @@
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
   const chatInput = document.getElementById('chat-input'), chatUnread = document.getElementById('chat-unread');
   let unread = 0;
+  let session = null, reconnecting = false, retryTimer = 0, downSince = 0, syncTimer = 0;
+  try { session = JSON.parse(sessionStorage.getItem('poople-session')); } catch {}
+  const saveSession = v => { session = v; if (v) sessionStorage.setItem('poople-session', JSON.stringify(v)); else sessionStorage.removeItem('poople-session'); };
+  // Words entered locally that the server has not confirmed yet, so typing never waits on the network.
+  let opt = null, sentSeq = 0, WORDS = null;
+  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); }).catch(() => {});
   if (window.innerWidth <= 700) chatEl.classList.add('closed');
   function addChat(entries) {
     const empty = chatLog.querySelector('.empty'); if (empty && entries.length) empty.remove();
@@ -54,23 +60,52 @@
 
   function connect(first) {
     resetChat();
-    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    ws.onopen = () => ws.send(JSON.stringify(first));
-    ws.onmessage = e => {
+    clearTimeout(retryTimer); clearTimeout(syncTimer);
+    const sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    sock.onopen = () => sock.send(JSON.stringify(first));
+    sock.onmessage = e => {
+      if (ws !== sock) return;
+      clearTimeout(syncTimer);
       const m = JSON.parse(e.data);
       if (m.t === 'state') {
         offset = m.now - Date.now();
+        reconnecting = false; downSince = 0;
         const mine = m.players.find(p => p.id === m.you) || {};
-        const key = [m.state, m.round, mine.status, (mine.path || []).length].join();
+        const key = [m.state, m.round, mine.status].join();
         if (key !== lastKey) { typed = ''; msg = ''; lastKey = key; }
         if (m.state !== 'lobby') settingsOpen = false;
+        mine.sp = mine.path;
+        if (opt && m.state === 'playing' && mine.status === 'playing' && m.seq < sentSeq) { mine.path = opt; mine.count = opt.length - 1; }
+        else { opt = null; sentSeq = Math.max(sentSeq, m.seq || 0); }
         S = m; render();
-      } else if (m.t === 'chat') { addChat(m.entries); }
-      else if (m.t === 'error') { error = m.msg; ws.close(); }
-      else if (m.t === 'reject') { flash(m.msg); }
+      } else if (m.t === 'session') { saveSession({ code: m.code, token: m.token }); }
+      else if (m.t === 'chat') { addChat(m.entries); }
+      else if (m.t === 'error') { error = m.msg; saveSession(null); sock.close(); }
+      else if (m.t === 'reject') { const p = S && me(); if (p && opt) { p.path = p.sp; p.count = p.sp.length - 1; opt = null; } flash(m.msg); }
     };
-    ws.onclose = () => { if (S) error = 'Disconnected from lobby'; S = null; ws = null; render(); };
+    sock.onclose = () => { if (ws === sock) lost(); };
   }
+  function lost() {
+    ws = null; clearTimeout(syncTimer);
+    downSince = downSince || Date.now();
+    if (session && Date.now() - downSince < 90000) {
+      reconnecting = true; render();
+      clearTimeout(retryTimer); retryTimer = setTimeout(resume, 1000);
+    } else {
+      if (S || reconnecting) error = error || 'Disconnected from lobby';
+      S = null; reconnecting = false; opt = null; saveSession(null); render();
+    }
+  }
+  function resume() { opt = null; connect({ t: 'resume', code: session.code, token: session.token }); }
+  // Mobile browsers can silently kill the socket while the tab is in the background.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !session) return;
+    if (!ws) { clearTimeout(retryTimer); return resume(); }
+    if (ws.readyState !== 1) return;
+    send({ t: 'sync' });
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { const old = ws; ws = null; try { old.close(); } catch {} lost(); }, 3000);
+  });
   const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
   function flash(text) {
     msg = text; shake = true; render(); shake = false;
@@ -93,6 +128,7 @@
     return [act, S.players.filter(p => p.waiting)];
   }
   function statusText(p) {
+    if (p.offline) return 'Disconnected';
     if (p.waiting) return 'Joins next round';
     if (p.status === 'gaveup') return '🏳️ Gave up';
     const mode = S.settings.mode;
@@ -114,6 +150,7 @@
   }
 
   function home() {
+    if (reconnecting) return '<div class="center"><div class="title">Reconnecting…</div><div class="subtitle">Getting you back into your lobby</div></div>';
     return `<div class="center">
       <div class="logo">${tiles(TARGET)}</div>
       <div class="title">Poople Party</div>
@@ -144,7 +181,7 @@
       <div class="code-box"><div class="hint">Lobby code — share it to invite players</div>
       <div class="code" id="copy" title="Click to copy">${S.code}</div></div>
       <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
-        <span class="pill ${q.ready ? 'on' : ''}">${q.ready ? 'Ready' : 'Not ready'}</span></div>`).join('')}</div>
+        <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span></div>`).join('')}</div>
       <div class="summary">${esc(summary())}</div>
       <div class="row" style="margin-top:22px">
         <button class="btn" id="ready">${p.ready ? 'Unready' : 'Ready'}</button>
@@ -183,7 +220,7 @@
       body = `<div class="actions">
         ${s.undo ? `<button class="btn" id="undo" ${playing && p.path.length > 1 ? '' : 'disabled'}>${ICON.undo} Undo</button>` : ''}
         <button class="btn" id="giveup" ${playing ? '' : 'disabled'}>${ICON.flag} Give up</button></div>
-        <div class="board" id="board">${p.path.map(w => tiles(w)).join('')}${playing ? tiles(typed, { input: true, shake }) : ''}</div>
+        <div class="board" id="board">${p.path.map(w => tiles(w)).join('')}${playing && p.path[p.path.length - 1] !== TARGET ? tiles(typed, { input: true, shake }) : ''}</div>
         <div class="msg">${esc(msg)}</div>
         ${playing ? '' : `<div class="done">${p.status === 'finished' ? `Finished in ${p.count}!` : '🏳️ You gave up.'} Waiting for the round to end…</div>`}`;
     }
@@ -219,8 +256,9 @@
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S;
-    app.innerHTML = !S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game();
-    if (!S) {
+    app.innerHTML = (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game())
+      + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
+    if (!S && !reconnecting) {
       if (codeVal) document.getElementById('code').value = codeVal;
       if (keep) { const el = document.getElementById(keep.id); el.value = keep.v; el.focus(); }
     } else if (focused && focused.startsWith('s-')) {
@@ -257,10 +295,15 @@
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
       case 'ready': return send({ t: 'ready' });
       case 'start': return send({ t: 'start' });
-      case 'leave': S = null; error = ''; ws && ws.close(); return;
+      case 'leave': send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
       case 'menu': settingsOpen = true; return render();
       case 'closeSettings': send({ t: 'settings', settings: readSettings() }); settingsOpen = false; return render();
-      case 'undo': typed = ''; return send({ t: 'undo' });
+      case 'undo': {
+        const p = me(); typed = '';
+        if (S.state !== 'playing' || p.status !== 'playing' || p.path.length < 2) return;
+        opt = p.path.slice(0, -1); p.path = opt; p.count = opt.length - 1;
+        send({ t: 'undo', n: ++sentSeq }); return render();
+      }
       case 'giveup': return send({ t: 'giveup' });
       case 'next': return send({ t: 'next' });
       case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
@@ -279,9 +322,16 @@
     if (!S || S.state !== 'playing') return;
     const p = me();
     if (!p || p.status !== 'playing') return;
+    const last = p.path[p.path.length - 1];
+    if (last === TARGET) return;
     if (k === 'Enter') {
       if (typed.length < 4) return flash('Not enough letters');
-      send({ t: 'word', word: typed });
+      let d = 0; for (let i = 0; i < 4; i++) if (typed[i] !== last[i]) d++;
+      if (d !== 1) return flash('Change exactly one letter');
+      if (WORDS && !WORDS.has(typed)) return flash('Not in word list');
+      opt = [...p.path, typed]; p.path = opt; p.count = opt.length - 1;
+      send({ t: 'word', word: typed, n: ++sentSeq });
+      typed = ''; msg = ''; render();
     } else if (k === 'Backspace') { typed = typed.slice(0, -1); render(); }
     else if (/^[a-zA-Z]$/.test(k) && typed.length < 4) { typed += k.toUpperCase(); render(); }
   }
@@ -301,5 +351,6 @@
     }
   }, 200);
 
+  if (session) { reconnecting = true; resume(); }
   render();
 })();

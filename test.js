@@ -3,13 +3,13 @@ const { spawn } = require('child_process');
 const assert = require('assert');
 const WebSocket = require('ws');
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150 }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30 }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client() {
   const ws = new WebSocket(`ws://localhost:${PORT}`);
   const c = { ws, s: null, rejects: [], chat: [], send: m => ws.send(JSON.stringify(m)) };
-  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'chat') c.chat.push(...m.entries); else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'error') c.error = m.msg; });
+  ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'state') c.s = m; else if (m.t === 'chat') c.chat.push(...m.entries); else if (m.t === 'reject') c.rejects.push(m.msg); else if (m.t === 'session') c.session = m; else if (m.t === 'error') c.error = m.msg; });
   c.me = () => c.s.players.find(p => p.id === c.s.you);
   c.until = async f => { for (let i = 0; i < 200; i++) { if (c.s && f(c.s)) return; await sleep(10); } throw new Error('timeout waiting for state'); };
   return new Promise(r => ws.on('open', () => r(c)));
@@ -144,6 +144,23 @@ const close = cs => cs.forEach(c => c.ws.close());
   cs[1].ws.close(); await sleep(100);
   assert.ok(cs[0].chat.some(m => m.sys && m.text === 'B left'));
   close([cs[0], lc]);
+
+  // reconnect: a dropped player keeps seat, score and path if they resume within the grace period
+  cs = await lobby(2, { mode: 'ranked', target: 200 });
+  const w1 = solve(cs[1].s.startWord, true)[0];
+  cs[1].send({ t: 'word', word: w1, n: 1 }); await cs[1].until(s => s.seq === 1);
+  const sess = cs[1].session, pid = cs[1].s.you;
+  cs[1].ws.close();
+  const back = await client(); back.send({ t: 'resume', code: sess.code, token: sess.token });
+  await back.until(s => s.you === pid);
+  assert.deepStrictEqual(back.me().path, [back.s.startWord, w1]);
+  await sleep(100);
+  assert.strictEqual(cs[0].s.players.length, 2); assert.ok(!cs[0].s.players[1].offline);
+  assert.ok(!cs[0].chat.some(m => m.sys && m.text === 'B left'));
+  back.ws.close(); await cs[0].until(s => s.players.length === 1);
+  const gone = await client(); gone.send({ t: 'resume', code: sess.code, token: sess.token });
+  await sleep(100); assert.ok(gone.error);
+  cs[0].send({ t: 'leave' });
 
   console.log('ALL TESTS PASSED');
   srv.kill(); process.exit(0);

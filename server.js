@@ -1,4 +1,5 @@
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -7,10 +8,13 @@ const PORT = process.env.PORT || 3000;
 const TARGET = 'POOP';
 const COUNTDOWN_MS = Number(process.env.COUNTDOWN_MS || 3000);
 const ROUND_END_MS = Number(process.env.ROUND_END_MS || 10000);
+// How long a disconnected player keeps their seat (refresh, mobile tab switch).
+const GRACE_MS = Number(process.env.GRACE_MS || 60000);
 const GIVE_UP_PENALTY = 5;
 
 const WORDS = new Set(fs.readFileSync(path.join(__dirname, 'words.txt'), 'utf8').toUpperCase().split(/\s+/).filter(w => /^[A-Z]{4}$/.test(w)));
 WORDS.add(TARGET);
+const WORD_LIST = [...WORDS].join('\n');
 
 // BFS from POOP: distance and next step toward POOP for every reachable word.
 const DIST = new Map([[TARGET, 0]]);
@@ -61,9 +65,9 @@ function cleanName(name, lobby) {
   return n;
 }
 function newPlayer(ws, name, lobby) {
-  return { id: 'p' + nextId++, ws, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null };
+  return { id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null };
 }
-const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
 const isGolf = l => l.settings.mode === 'golf';
 
@@ -72,11 +76,11 @@ function view(l, me) {
   const hideCounts = l.settings.mode === 'shortest' && !reveal;
   return {
     t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings,
-    round: l.round, startWord: l.state === 'playing' || reveal ? l.startWord : null,
+    seq: me.seq, round: l.round, startWord: l.state === 'playing' || reveal ? l.startWord : null,
     endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, winners: l.winners,
     shortest: reveal ? l.shortest : null,
     players: l.players.map(p => ({
-      id: p.id, name: p.name, ready: p.ready, score: p.score, waiting: p.waiting, status: p.status,
+      id: p.id, name: p.name, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
       path: reveal || p.id === me.id ? p.path : null,
       roundPoints: reveal ? p.roundPoints : null,
@@ -174,16 +178,29 @@ function toLobby(l) {
   broadcast(l);
 }
 
-function removePlayer(ws) {
-  const l = ws.lobby, p = ws.player;
-  if (!l || !p) return;
-  ws.lobby = ws.player = null;
+function attach(ws, l, p) {
+  ws.lobby = l; ws.player = p;
+  send(ws, { t: 'session', code: l.code, token: p.token });
+}
+function removePlayer(l, p) {
+  if (!l.players.includes(p)) return;
+  clearTimeout(p.dropTimer);
+  if (p.ws) { p.ws.lobby = p.ws.player = null; p.ws = null; }
   l.players = l.players.filter(q => q !== p);
   if (!l.players.length) { clearTimeout(l.timer); lobbies.delete(l.code); return; }
-  if (l.hostId === p.id) l.hostId = l.players[0].id;
+  if (l.hostId === p.id) l.hostId = (l.players.find(q => !q.offline) || l.players[0]).id;
   chat(l, { sys: true, text: `${p.name} left` });
   if (l.first && l.first.id === p.id && l.state === 'playing') return endRound(l);
   if (l.state === 'playing') checkRoundEnd(l); else broadcast(l);
+}
+// Socket dropped without an explicit leave: hold the seat so the player can resume.
+function dropPlayer(ws) {
+  const l = ws.lobby, p = ws.player;
+  if (!l || !p) return;
+  ws.lobby = ws.player = null;
+  p.ws = null; p.offline = true;
+  p.dropTimer = setTimeout(() => removePlayer(l, p), GRACE_MS);
+  broadcast(l);
 }
 
 const handlers = {
@@ -193,7 +210,7 @@ const handlers = {
     const p = newPlayer(ws, m.name, l);
     l.players.push(p); l.hostId = p.id;
     lobbies.set(l.code, l);
-    ws.lobby = l; ws.player = p;
+    attach(ws, l, p);
     broadcast(l);
   },
   join(ws, m) {
@@ -204,11 +221,24 @@ const handlers = {
     const p = newPlayer(ws, m.name, l);
     if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
     l.players.push(p);
-    ws.lobby = l; ws.player = p;
+    attach(ws, l, p);
     send(ws, { t: 'chat', entries: l.chat });
     chat(l, { sys: true, text: `${p.name} joined` });
     broadcast(l);
   },
+  resume(ws, m) {
+    if (ws.lobby) return;
+    const l = lobbies.get(String(m.code || '').toUpperCase().trim());
+    const p = l && typeof m.token === 'string' && l.players.find(q => q.token === m.token);
+    if (!p) return send(ws, { t: 'error', msg: 'Your lobby session has ended' });
+    clearTimeout(p.dropTimer);
+    if (p.ws) { const old = p.ws; old.lobby = old.player = null; old.close(); }
+    p.ws = ws; p.offline = false;
+    attach(ws, l, p);
+    send(ws, { t: 'chat', entries: l.chat });
+    broadcast(l);
+  },
+  sync(ws) { send(ws, view(ws.lobby, ws.player)); },
   chat(ws, m) {
     const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
     const now = Date.now();
@@ -216,7 +246,7 @@ const handlers = {
     ws.lastChat = now;
     chat(ws.lobby, { id: ws.player.id, name: ws.player.name, text });
   },
-  leave(ws) { removePlayer(ws); send(ws, { t: 'left' }); },
+  leave(ws) { removePlayer(ws.lobby, ws.player); send(ws, { t: 'left' }); },
   ready(ws) { const l = ws.lobby; if (l.state !== 'lobby') return; ws.player.ready = !ws.player.ready; broadcast(l); },
   settings(ws, m) {
     const l = ws.lobby;
@@ -242,6 +272,7 @@ const handlers = {
   },
   word(ws, m) {
     const l = ws.lobby, p = ws.player;
+    if (Number.isInteger(m.n)) p.seq = m.n;
     if (l.state !== 'playing' || p.status !== 'playing') return;
     const w = String(m.word || '').toUpperCase();
     const last = p.path[p.path.length - 1];
@@ -258,8 +289,9 @@ const handlers = {
     }
     checkRoundEnd(l);
   },
-  undo(ws) {
+  undo(ws, m) {
     const l = ws.lobby, p = ws.player;
+    if (Number.isInteger(m.n)) p.seq = m.n;
     if (l.state !== 'playing' || p.status !== 'playing' || !l.settings.undo || p.path.length < 2) return;
     p.path.pop();
     broadcast(l);
@@ -277,6 +309,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  if (url === '/words.txt') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(WORD_LIST); }
   const file = path.join(PUBLIC, path.normalize(url === '/' ? '/index.html' : url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -295,10 +328,10 @@ wss.on('connection', ws => {
     try { m = JSON.parse(raw); } catch { return; }
     const h = m && Object.prototype.hasOwnProperty.call(handlers, m.t) && handlers[m.t];
     if (!h) return;
-    if (!ws.lobby && m.t !== 'create' && m.t !== 'join') return;
+    if (!ws.lobby && m.t !== 'create' && m.t !== 'join' && m.t !== 'resume') return;
     try { h(ws, m); } catch (e) { console.error(e); }
   });
-  ws.on('close', () => removePlayer(ws));
+  ws.on('close', () => dropPlayer(ws));
 });
 setInterval(() => {
   for (const ws of wss.clients) {
