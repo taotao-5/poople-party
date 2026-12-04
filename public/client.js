@@ -5,6 +5,8 @@
   const ICON = {
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
     flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A6 6 0 1 0 7.5 11.5c.7.8 1.2 1.5 1.4 2.5"/></svg>',
+    skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>',
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
   };
   const MODES = {
@@ -37,7 +39,60 @@
   const saveSession = v => { session = v; if (v) sessionStorage.setItem('poople-session', JSON.stringify(v)); else sessionStorage.removeItem('poople-session'); };
   // Words entered locally that the server has not confirmed yet, so typing never waits on the network.
   let opt = null, sentSeq = 0, WORDS = null;
-  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); }).catch(() => {});
+  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); }).catch(() => {});
+  // Practice mode: solo and endless, runs entirely in the browser.
+  let P = null, NEXT = null, DIST = null, STARTS = [];
+  function buildGraph() {
+    DIST = new Map([[TARGET, 0]]); NEXT = new Map();
+    const q = [TARGET];
+    for (let h = 0; h < q.length; h++) {
+      const x = q[h];
+      for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
+        const y = x.slice(0, i) + String.fromCharCode(c) + x.slice(i + 1);
+        if (WORDS.has(y) && !DIST.has(y)) { DIST.set(y, DIST.get(x) + 1); NEXT.set(y, x); q.push(y); }
+      }
+    }
+    STARTS = q.filter(w => DIST.get(w) >= 2);
+  }
+  const pathFrom = w => { const r = [w]; while (r[r.length - 1] !== TARGET) r.push(NEXT.get(r[r.length - 1])); return r; };
+  function nextPractice() {
+    const start = STARTS[Math.floor(Math.random() * STARTS.length)];
+    P = { solved: P ? P.solved : 0, start, path: [start], done: false, hints: 0, byHint: [] };
+    typed = ''; msg = '';
+  }
+  function practice() {
+    const last = P.path[P.path.length - 1], n = P.path.length - 1, best = DIST.get(P.start);
+    return `<div class="game"><div class="main">
+      <div class="heading">${P.start} → POOP</div><div class="sub">Practice · ${P.solved} solved</div>
+      <div class="actions three">
+        <button class="btn" id="p-undo" ${!P.done && n ? '' : 'disabled'}>${ICON.undo} Undo</button>
+        <button class="btn" id="p-hint" ${P.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
+        <button class="btn" id="p-skip" ${P.done ? 'disabled' : ''}>${ICON.skip} Skip</button></div>
+      <div class="board" id="board">${P.path.map(w => tiles(w)).join('')}${P.done ? '' : tiles(typed, { input: true, shake })}</div>
+      <div class="msg">${esc(msg)}</div>
+      ${hintOn && !P.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
+      ${P.done ? `<div class="done">Solved in ${n}${P.hints ? ` with ${P.hints} hint${P.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(P.start).join(' → ')}`}</div>
+        <button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
+      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">Exit practice</button>
+    </div></div>`;
+  }
+  function pmove(w) {
+    P.path.push(w); typed = ''; msg = '';
+    if (w === TARGET) { P.done = true; P.solved++; }
+    render();
+  }
+  function pkey(k) {
+    if (P.done) { if (k === 'Enter') { nextPractice(); render(); } return; }
+    const last = P.path[P.path.length - 1];
+    if (k === 'Enter') {
+      if (typed.length < 4) return flash('Not enough letters');
+      let d = 0; for (let i = 0; i < 4; i++) if (typed[i] !== last[i]) d++;
+      if (d !== 1) return flash('Change exactly one letter');
+      if (!WORDS.has(typed)) return flash('Not in word list');
+      pmove(typed);
+    } else if (k === 'Backspace') { typed = typed.slice(0, -1); render(); }
+    else if (/^[a-zA-Z]$/.test(k) && typed.length < 4) { typed += k.toUpperCase(); render(); }
+  }
   if (window.innerWidth <= 700) chatEl.classList.add('closed');
   function addChat(entries) {
     const empty = chatLog.querySelector('.empty'); if (empty && entries.length) empty.remove();
@@ -198,6 +253,8 @@
         <label class="label" for="code">Join a lobby</label>
         <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
         <button class="btn" id="join">Join lobby</button></div>`}
+        <div class="divider"></div>
+        <button class="btn" id="practice">Practice solo</button>
         <div class="error">${esc(error)}</div>
       </div></div>`;
   }
@@ -293,9 +350,10 @@
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
-    app.innerHTML = (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game())
+    app.innerHTML = P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
-    if (!S && !reconnecting) {
+    if (P) {}
+    else if (!S && !reconnecting) {
       if (codeVal) document.getElementById('code').value = codeVal;
       if (keep) { const el = document.getElementById(keep.id); el.value = keep.v; el.focus(); }
     } else if (focused && focused.startsWith('s-')) {
@@ -333,6 +391,11 @@
     switch (b.id) {
       case 'create': return enter('create');
       case 'join': return enter('join');
+      case 'practice': if (!STARTS.length) { error = 'Still loading the word list, try again'; return render(); } error = ''; nextPractice(); return render();
+      case 'p-exit': P = null; typed = ''; msg = ''; return render();
+      case 'p-next': case 'p-skip': nextPractice(); return render();
+      case 'p-undo': if (!P.done && P.path.length > 1) { P.path.pop(); if (P.byHint[P.byHint.length - 1] === P.path.length) { P.byHint.pop(); P.hints--; } typed = ''; render(); } return;
+      case 'p-hint': if (!P.done) { P.hints++; P.byHint.push(P.path.length); pmove(NEXT.get(P.path[P.path.length - 1])); } return;
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
       case 'copylink':
         if (navigator.share && window.innerWidth <= 700) { navigator.share({ title: 'Poople Party', url: inviteLink() }).catch(() => {}); return; }
@@ -369,6 +432,7 @@
 
   function key(k) {
     if (k === '`') { if (hintKey) { hintOn = !hintOn; render(); } return; }
+    if (P) return pkey(k);
     if (!S || S.state !== 'playing') return;
     const p = me();
     if (!p || p.status !== 'playing') return;
