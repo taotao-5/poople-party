@@ -254,7 +254,7 @@
         <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
         <button class="btn" id="join">Join lobby</button></div>`}
         <div class="divider"></div>
-        <button class="btn" id="practice">Practice solo</button>
+        <button class="btn primary" id="practice">Practice solo</button>
         <div class="error">${esc(error)}</div>
       </div></div>`;
   }
