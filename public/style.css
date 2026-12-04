@@ -104,6 +104,9 @@ button:disabled { opacity: .45; cursor: default; }
 .actions { display: flex; gap: 10px; margin: 16px 0 20px; }
 .actions .btn { min-width: 150px; }
 .net { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 7px 16px; border-radius: 999px; background: #b3261e; color: #fff; font-size: 14px; font-weight: 700; }
+.invite { text-align: center; color: var(--muted); }
+.invite b { color: var(--brown); letter-spacing: .08em; }
+#copylink { margin-top: 10px; padding: 7px 14px; font-size: 14px; }
 .msg { min-height: 22px; font-size: 14px; color: #b3261e; margin-top: 10px; }
 .done { margin-top: 14px; font-weight: 700; color: var(--muted); }
 .count { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }

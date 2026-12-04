@@ -158,6 +158,10 @@ const close = cs => cs.forEach(c => c.ws.close());
   assert.strictEqual(cs[0].s.players.length, 2); assert.ok(!cs[0].s.players[1].offline);
   assert.ok(!cs[0].chat.some(m => m.sys && m.text === 'B left'));
   back.ws.close(); await cs[0].until(s => s.players.length === 1);
+  // last player left in a game wins and the game ends
+  assert.ok(cs[0].s.gameOver && cs[0].s.walkover); assert.deepStrictEqual(cs[0].s.winners, [cs[0].s.you]);
+  assert.strictEqual(cs[0].s.state, 'roundEnd');
+  cs[0].send({ t: 'next' }); await cs[0].until(s => s.state === 'lobby' && !s.walkover);
   const gone = await client(); gone.send({ t: 'resume', code: sess.code, token: sess.token });
   await sleep(100); assert.ok(gone.error);
   cs[0].send({ t: 'leave' });

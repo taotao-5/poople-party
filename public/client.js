@@ -17,6 +17,9 @@
 
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
+  let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false;
+  const inviteLink = () => location.origin + '/?code=' + S.code;
+  const setUrl = code => { try { history.replaceState(null, '', code ? '/?code=' + code : '/'); } catch {} };
   let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, lastKey = '';
 
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
@@ -103,7 +106,7 @@
         if (opt && m.state === 'playing' && mine.status === 'playing' && m.seq < sentSeq) { mine.path = opt; mine.count = opt.length - 1; }
         else { opt = null; sentSeq = Math.max(sentSeq, m.seq || 0); }
         S = m; render();
-      } else if (m.t === 'session') { saveSession({ code: m.code, token: m.token }); }
+      } else if (m.t === 'session') { saveSession({ code: m.code, token: m.token }); linkCode = ''; setUrl(m.code); }
       else if (m.t === 'chat') { addChat(m.entries); }
       else if (m.t === 'error') { error = m.msg; saveSession(null); sock.close(); }
       else if (m.t === 'reject') { const p = S && me(); if (p && opt) { p.path = p.sp; p.count = p.sp.length - 1; opt = null; } flash(m.msg); }
@@ -118,7 +121,7 @@
       clearTimeout(retryTimer); retryTimer = setTimeout(resume, 1000);
     } else {
       if (S || reconnecting) error = error || 'Disconnected from lobby';
-      S = null; reconnecting = false; opt = null; saveSession(null); render();
+      S = null; reconnecting = false; opt = null; saveSession(null); setUrl(''); render();
     }
   }
   function resume() { opt = null; connect({ t: 'resume', code: session.code, token: session.token }); }
@@ -183,11 +186,11 @@
       <div class="card">
         <label class="label" for="name">Username</label>
         <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(name)}">
-        <button class="btn primary" id="create">Create lobby</button>
+        ${linkCode ? `<div class="invite">You've been invited to lobby <b>${linkCode}</b></div><button class="btn primary" id="join">Join lobby ${linkCode}</button><input type="hidden" id="code" value="${linkCode}"><button class="btn" id="nolink">Create my own lobby instead</button>` : `<button class="btn primary" id="create">Create lobby</button>
         <div class="divider"></div>
         <label class="label" for="code">Join a lobby</label>
         <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
-        <button class="btn" id="join">Join lobby</button></div>
+        <button class="btn" id="join">Join lobby</button></div>`}
         <div class="error">${esc(error)}</div>
       </div></div>`;
   }
@@ -204,7 +207,8 @@
     const p = me();
     return `<div class="center">
       <div class="code-box"><div class="hint">Lobby code — share it to invite players</div>
-      <div class="code" id="copy" title="Click to copy">${S.code}</div></div>
+      <div class="code" id="copy" title="Click to copy">${S.code}</div>
+      <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button></div>
       <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span></div>`).join('')}</div>
       <div class="summary">${esc(summary())}</div>
@@ -235,7 +239,7 @@
 
   function game() {
     const p = me(), s = S.settings, t = secsLeft();
-    let top = `<div class="heading">${esc(S.startWord)} → POOP</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
+    let top = `<div class="heading">${S.startWord ? esc(S.startWord) + ' → POOP' : '&nbsp;'}</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
     if (S.first) top += `<div class="banner">${esc(S.first.name)} finished in ${S.first.len}!</div>`;
     if (t != null && S.state === 'playing') top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
     let body;
@@ -256,9 +260,9 @@
   function roundEnd() {
     const [act] = sorted(), t = secsLeft();
     const winners = S.players.filter(p => S.winners.includes(p.id)).map(p => p.name);
-    const title = S.gameOver ? `${winners.map(esc).join(' & ')} win${winners.length === 1 ? 's' : ''} the game!` : `Round ${S.round} results`;
+    const title = S.walkover ? `Everyone else left — ${winners.map(esc).join(' & ')} wins the game!` : S.gameOver ? `${winners.map(esc).join(' & ')} win${winners.length === 1 ? 's' : ''} the game!` : `Round ${S.round} results`;
     const cards = act.map(p => {
-      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : '🏳️ Gave up';
+      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : S.walkover && p.status !== 'gaveup' ? 'Round not finished' : '🏳️ Gave up';
       return `<div class="pboard ${S.gameOver && S.winners.includes(p.id) ? 'win' : ''}">
         <div class="pname">${esc(p.name)}</div><div class="pts">+${p.roundPoints}</div>
         ${board(p.path, true)}<div class="plen">${len} · total ${p.score}</div></div>`;
@@ -318,9 +322,14 @@
       case 'create': return enter('create');
       case 'join': return enter('join');
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
+      case 'copylink':
+        if (navigator.share && window.innerWidth <= 700) { navigator.share({ title: 'Poople Party', url: inviteLink() }).catch(() => {}); return; }
+        navigator.clipboard && navigator.clipboard.writeText(inviteLink());
+        copied = true; render(); setTimeout(() => { copied = false; if (S && S.state === 'lobby') render(); }, 1500); return;
+      case 'nolink': linkCode = ''; error = ''; setUrl(''); return render();
       case 'ready': return send({ t: 'ready' });
       case 'start': return send({ t: 'start' });
-      case 'leave': send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
+      case 'leave': setUrl(''); send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
       case 'menu': settingsOpen = true; return render();
       case 'closeSettings': send({ t: 'settings', settings: readSettings() }); settingsOpen = false; return render();
       case 'undo': {
@@ -376,6 +385,7 @@
     }
   }, 200);
 
+  if (session && linkCode && linkCode !== session.code) saveSession(null);
   if (session) { reconnecting = true; resume(); }
   render();
 })();

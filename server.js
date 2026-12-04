@@ -77,7 +77,7 @@ function view(l, me) {
   return {
     t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings,
     seq: me.seq, round: l.round, startWord: l.state === 'playing' || reveal ? l.startWord : null,
-    endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, winners: l.winners,
+    endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, walkover: !!l.walkover, winners: l.winners,
     shortest: reveal ? l.shortest : null,
     players: l.players.map(p => ({
       id: p.id, name: p.name, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
@@ -173,11 +173,23 @@ function endRound(l) {
 
 function toLobby(l) {
   setTimer(l, null);
-  l.state = 'lobby'; l.round = 0; l.gameOver = false; l.winners = []; l.first = null; l.shortest = null; l.startWord = null;
+  l.state = 'lobby'; l.round = 0; l.gameOver = false; l.walkover = false; l.winners = []; l.first = null; l.shortest = null; l.startWord = null;
   for (const p of l.players) { p.score = 0; p.ready = false; p.waiting = false; p.status = 'idle'; p.path = []; p.roundPoints = null; }
   broadcast(l);
 }
 
+// Everyone else has left mid-game: the last player wins and the game ends.
+function walkover(l) {
+  setTimer(l, null);
+  const p = l.players[0];
+  if (p.waiting) { p.waiting = false; p.status = 'idle'; p.path = l.startWord ? [l.startWord] : []; }
+  if (p.roundPoints == null) p.roundPoints = 0;
+  if (!l.startWord) l.startWord = START_WORDS[0];
+  l.shortest = l.shortest || shortestPath(l.startWord);
+  if (!p.path.length) p.path = [l.startWord];
+  l.state = 'roundEnd'; l.gameOver = true; l.walkover = true; l.winners = [p.id];
+  broadcast(l);
+}
 function attach(ws, l, p) {
   ws.lobby = l; ws.player = p;
   send(ws, { t: 'session', code: l.code, token: p.token });
@@ -190,6 +202,7 @@ function removePlayer(l, p) {
   if (!l.players.length) { clearTimeout(l.timer); lobbies.delete(l.code); return; }
   if (l.hostId === p.id) l.hostId = (l.players.find(q => !q.offline) || l.players[0]).id;
   chat(l, { sys: true, text: `${p.name} left` });
+  if (l.state !== 'lobby' && !l.gameOver && l.players.length === 1) return walkover(l);
   if (l.first && l.first.id === p.id && l.state === 'playing') return endRound(l);
   if (l.state === 'playing') checkRoundEnd(l); else broadcast(l);
 }
