@@ -44,6 +44,8 @@
   let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null;
   let dojo = { st: {}, run: {}, rnd: {}, hideLong: false };
   try { Object.assign(dojo, JSON.parse(localStorage.getItem('poople-dojo')) || {}); } catch {}
+  const sk = n => n.id.startsWith('eg.') ? 'eg' : n.id;
+  for (const k of Object.keys(dojo.st)) if (k.startsWith('eg.')) { dojo.st.eg = Object.assign(dojo.st.eg || {}, dojo.st[k]); delete dojo.st[k]; }
   const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); } catch {} };
   const LONG = 8, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
   const SETNAMES = {
@@ -92,7 +94,7 @@
   fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
   const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
   function tally(n) {
-    const st = dojo.st[n.id] || {}, c = { g: 0, y: 0, r: 0 };
+    const st = dojo.st[sk(n)] || {}, c = { g: 0, y: 0, r: 0 };
     for (const w of wordsOf(n)) if (st[w]) c[st[w]]++;
     return c;
   }
@@ -104,7 +106,7 @@
     const rnd = !!dojo.rnd[n.id], hl = !!(n.long && dojo.hideLong);
     let run = kind === 'all' ? dojo.run[n.id] : null;
     if (fresh || !run || run.rnd !== rnd || run.hl !== hl || run.i >= run.q.length) {
-      const st = dojo.st[n.id] || {};
+      const st = dojo.st[sk(n)] || {};
       const q = wordsOf(n).filter(w => kind === 'all' || st[w] === kind);
       if (rnd) for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
       run = { kind, rnd, hl, q, i: 0, c: { g: 0, y: 0, r: 0 } };
@@ -126,7 +128,7 @@
     if (!P.set) { P.solved++; return; }
     const ideal = !skipped && (P.set.opening ? DIST.get(g.path[1]) === DIST.get(g.start) - 1 : g.path.length - 1 === DIST.get(g.start));
     g.grade = skipped ? 'r' : ideal && !g.hints ? 'g' : 'y';
-    (dojo.st[P.set.id] = dojo.st[P.set.id] || {})[g.start] = g.grade;
+    (dojo.st[sk(P.set)] = dojo.st[sk(P.set)] || {})[g.start] = g.grade;
     P.run.c[g.grade]++; P.run.i++; saveDojo();
   }
   function pmove(w) {
@@ -169,7 +171,7 @@
   }
   function pplay() {
     const g = P.g, s = P.set, o = s && s.opening, last = g.path[g.path.length - 1], n = g.path.length - 1, best = DIST.get(g.start);
-    const was = s && (dojo.st[s.id] || {})[g.start];
+    const was = s && (dojo.st[sk(s)] || {})[g.start];
     let res = '';
     if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).join(' → ')}`}`;
     else if (g.done) {
@@ -220,7 +222,7 @@
       case 'p-again': startRun(P.set, P.run.kind, true); break;
       case 'p-reset':
         if (!P.confirm) P.confirm = true;
-        else { P.confirm = false; delete dojo.st[node.id]; delete dojo.run[node.id]; saveDojo(); }
+        else { P.confirm = false; const st = dojo.st[sk(node)] || {}; for (const w of node.words) delete st[w]; delete dojo.run[node.id]; saveDojo(); }
         break;
       case 'p-next': newWord(); break;
       case 'p-skip': if (!P.g.done) { if (P.set) finish(true); else newWord(); } break;
