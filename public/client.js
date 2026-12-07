@@ -119,13 +119,13 @@
     if (P.set && P.run.i >= P.run.q.length) { P.view = 'summary'; return; }
     const start = P.set ? P.run.q[P.run.i] : STARTS[Math.floor(Math.random() * STARTS.length)];
     P.view = 'play';
-    P.g = { start, path: [start], done: false, hints: 0, byHint: [], peek: hintOn, skipped: false, grade: null };
+    P.g = { start, path: [start], done: false, hints: 0, byHint: [], skipped: false, grade: null };
   }
   function finish(skipped) {
     const g = P.g; g.done = true; g.skipped = !!skipped; typed = ''; msg = '';
     if (!P.set) { P.solved++; return; }
     const ideal = !skipped && (P.set.opening ? DIST.get(g.path[1]) === DIST.get(g.start) - 1 : g.path.length - 1 === DIST.get(g.start));
-    g.grade = skipped || g.peek ? 'r' : ideal && !g.hints ? 'g' : 'y';
+    g.grade = skipped ? 'r' : ideal && !g.hints ? 'g' : 'y';
     (dojo.st[P.set.id] = dojo.st[P.set.id] || {})[g.start] = g.grade;
     P.run.c[g.grade]++; P.run.i++; saveDojo();
   }
@@ -176,7 +176,7 @@
       const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).join(' → ')}`
         : o ? (DIST.get(g.first) === best - 1 ? 'best first word' : 'not a closer word') + ` · closer: ${closer(g.start).join(', ')}`
         : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathFrom(g.start).join(' → ')}`;
-      res = `<i class="dot ${g.grade}"></i>${GRADE[g.grade]} · ${why}${!g.skipped && g.hints ? ' · Hint used' : ''}${!g.skipped && g.peek ? ' · path shown' : ''}`;
+      res = `<i class="dot ${g.grade}"></i>${GRADE[g.grade]} · ${why}${!g.skipped && g.hints ? ' · Hint used' : ''}`;
     }
     return `<div class="game"><div class="main">
       <div class="heading">${g.start} → POOP</div>
@@ -583,7 +583,7 @@
   });
 
   function key(k) {
-    if (k === '`') { if (hintKey) { hintOn = !hintOn; if (hintOn && P && P.view === 'play' && !P.g.done) P.g.peek = true; render(); } return; }
+    if (k === '`') { if (hintKey) { hintOn = !hintOn; render(); } return; }
     if (P) return pkey(k);
     if (!S || S.state !== 'playing') return;
     const p = me();
