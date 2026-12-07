@@ -485,7 +485,7 @@
       const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : S.walkover && p.status !== 'gaveup' ? 'Round not finished' : '🏳️ Gave up';
       return `<div class="pboard ${S.gameOver && S.winners.includes(p.id) ? 'win' : ''}">
         <div class="pname">${esc(p.name)}</div><div class="pts">+${p.roundPoints}</div>
-        ${board(p.path, true)}<div class="plen">${len} · total ${p.score}</div></div>`;
+        ${board(p.path, true)}<div class="plen">${len}</div><div class="ptotal">Total <b>${p.score}</b></div></div>`;
     }).join('');
     const foot = S.gameOver
       ? (isHost() ? '<button class="btn primary" id="next">Back to lobby</button>' : '<span class="hint">Waiting for the host to return to the lobby</span>')
