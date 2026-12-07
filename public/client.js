@@ -40,8 +40,20 @@
   // Words entered locally that the server has not confirmed yet, so typing never waits on the network.
   let opt = null, sentSeq = 0, WORDS = null;
   fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); }).catch(() => {});
-  // Practice mode: solo and endless, runs entirely in the browser.
-  let P = null, NEXT = null, DIST = null, STARTS = [];
+  // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
+  let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null;
+  let dojo = { st: {}, run: {}, rnd: {}, hideLong: false };
+  try { Object.assign(dojo, JSON.parse(localStorage.getItem('poople-dojo')) || {}); } catch {}
+  const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); } catch {} };
+  const LONG = 8, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
+  const SETNAMES = {
+    roots: 'Roots', bigames: 'Bigames', trigames: 'Trigames', quadgames: 'Quadgames', oo: 'OO words',
+    forced_one_neighbor: 'One neighbor (forced)', two_door_two_neighbors: 'Two neighbors (two doors)', hard_openings_all: 'Hard openings (all)',
+    one_way_down: 'One way down', long_haul_dist8plus: 'Long haul (8+ steps)', distance_5: 'Distance 5', distance_6: 'Distance 6', distance_7: 'Distance 7',
+    rare_words_dist4plus: 'Rare words (4+ steps)', letter_Q: 'Letter Q', letter_X: 'Letter X', letter_Z: 'Letter Z', letter_J: 'Letter J', letter_V: 'Letter V',
+    plural_S_ending_dist4plus: 'Plurals ending in S (4+ steps)', vowel_starting: 'Vowel starts',
+    super_hubs_top50_by_shortest_paths: 'Super hubs (top 50)', gateway_words_top30: 'Gateway words (top 30)',
+  };
   function buildGraph() {
     DIST = new Map([[TARGET, 0]]); NEXT = new Map();
     const q = [TARGET];
@@ -55,35 +67,176 @@
     STARTS = q.filter(w => DIST.get(w) >= 2);
   }
   const pathFrom = w => { const r = [w]; while (r[r.length - 1] !== TARGET) r.push(NEXT.get(r[r.length - 1])); return r; };
-  function nextPractice() {
-    const start = STARTS[Math.floor(Math.random() * STARTS.length)];
-    P = { solved: P ? P.solved : 0, start, path: [start], done: false, hints: 0, byHint: [] };
-    typed = ''; msg = '';
+  function closer(w) {
+    const r = [];
+    for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
+      const y = w.slice(0, i) + String.fromCharCode(c) + w.slice(i + 1);
+      if (DIST.get(y) === DIST.get(w) - 1) r.push(y);
+    }
+    return r;
   }
-  function practice() {
-    const last = P.path[P.path.length - 1], n = P.path.length - 1, best = DIST.get(P.start);
-    return `<div class="game"><div class="main">
-      <div class="heading">${P.start} → POOP</div><div class="sub">Practice · ${P.solved} solved</div>
-      <div class="actions three">
-        <button class="btn" id="p-undo" ${!P.done && n ? '' : 'disabled'}>${ICON.undo} Undo</button>
-        <button class="btn" id="p-hint" ${P.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
-        <button class="btn" id="p-skip" ${P.done ? 'disabled' : ''}>${ICON.skip} Skip</button></div>
-      <div class="board" id="board">${P.path.map(w => tiles(w)).join('')}${P.done ? '' : tiles(typed, { input: true, shake })}</div>
-      <div class="msg">${esc(msg)}</div>
-      ${hintOn && !P.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
-      ${P.done ? `<div class="done">Solved in ${n}${P.hints ? ` with ${P.hints} hint${P.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(P.start).join(' → ')}`}</div>
-        <button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
-      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">Exit practice</button>
-    </div></div>`;
+  // A new category in dojo.json shows up in its menu without code changes.
+  function buildTree(d) {
+    const set = (id, label, words, x) => ({ id, label, words, ...x });
+    const group = (key, label, x) => ({ label, children: Object.keys(d[key]).map(k => set(key + '.' + k, SETNAMES[k] || k.replace(/_/g, ' '), d[key][k], x)) });
+    const eg = g => ({ label: g, children: [
+      set('eg.' + g, g === 'NP' ? 'Study all NP' : 'Study all P subfamilies', d.endgames[g].all, { long: true }),
+      ...Object.entries(d.endgames[g].families).map(([k, f]) => ({ label: g === 'NP' ? `${k} (${f.root})` : k, children: [
+        set(`eg.${g}.${k}`, 'Study all ' + f.root, f.all, { long: true }),
+        ...Object.keys(f.bigames).map(b => set(`eg.${g}.${k}.${b}`, b, f.bigames[b], { long: true }))] }))] });
+    TREE = { label: 'Practice', children: [
+      { label: 'Free play', free: true },
+      group('drills', 'Drills'), { label: 'Endgames', children: [eg('NP'), eg('P')] },
+      group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true })] };
+  }
+  fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
+  const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
+  function tally(n) {
+    const st = dojo.st[n.id] || {}, c = { g: 0, y: 0, r: 0 };
+    for (const w of wordsOf(n)) if (st[w]) c[st[w]]++;
+    return c;
+  }
+  const leaves = n => (n.words ? 1 : n.free ? 0 : n.children.reduce((a, c) => a + leaves(c), 0));
+  const bar = (c, t) => `<span class="pbar">${['g', 'y', 'r'].map(k => (c[k] ? `<i class="${k}" style="width:${(100 * c[k]) / t}%"></i>` : '')).join('')}</span>`;
+  const crumbs = () => P.nav.map(n => esc(n.label)).join(' › ');
+
+  function startRun(n, kind, fresh) {
+    const rnd = !!dojo.rnd[n.id], hl = !!(n.long && dojo.hideLong);
+    let run = kind === 'all' ? dojo.run[n.id] : null;
+    if (fresh || !run || run.rnd !== rnd || run.hl !== hl || run.i >= run.q.length) {
+      const st = dojo.st[n.id] || {};
+      const q = wordsOf(n).filter(w => kind === 'all' || st[w] === kind);
+      if (rnd) for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+      run = { kind, rnd, hl, q, i: 0, c: { g: 0, y: 0, r: 0 } };
+      if (kind === 'all') dojo.run[n.id] = run;
+      saveDojo();
+    }
+    if (!run.q.length) { P.view = 'menu'; return; }
+    P.set = n; P.run = run; newWord();
+  }
+  function newWord() {
+    typed = ''; msg = '';
+    if (P.set && P.run.i >= P.run.q.length) { P.view = 'summary'; return; }
+    const start = P.set ? P.run.q[P.run.i] : STARTS[Math.floor(Math.random() * STARTS.length)];
+    P.view = 'play';
+    P.g = { start, path: [start], done: false, hints: 0, byHint: [], peek: hintOn, skipped: false, grade: null };
+  }
+  function finish(skipped) {
+    const g = P.g; g.done = true; g.skipped = !!skipped; typed = ''; msg = '';
+    if (!P.set) { P.solved++; return; }
+    const ideal = !skipped && (P.set.opening ? DIST.get(g.path[1]) === DIST.get(g.start) - 1 : g.path.length - 1 === DIST.get(g.start));
+    g.grade = skipped || g.peek ? 'r' : ideal && !g.hints ? 'g' : 'y';
+    (dojo.st[P.set.id] = dojo.st[P.set.id] || {})[g.start] = g.grade;
+    P.run.c[g.grade]++; P.run.i++; saveDojo();
   }
   function pmove(w) {
-    P.path.push(w); typed = ''; msg = '';
-    if (w === TARGET) { P.done = true; P.solved++; }
+    const g = P.g;
+    g.path.push(w); typed = ''; msg = '';
+    if (P.set && P.set.opening) { g.first = w; if (w !== TARGET) g.path.push(...pathFrom(w).slice(1)); finish(); }
+    else if (w === TARGET) finish();
+    render();
+  }
+
+  function pmenu() {
+    const node = P.nav[P.nav.length - 1];
+    if (node.words) return psetPage(node);
+    const rows = node.children.map((c, i) => {
+      const t = c.words && wordsOf(c).length, k = c.words && tally(c);
+      return `<button class="mrow" data-i="${i}"><span class="mlabel">${esc(c.label)}</span>
+        <span class="mcount">${c.words ? `${k.g} / ${t}` : c.free ? 'all words' : leaves(c) + ' sets'}</span>${c.words ? bar(k, t) : ''}</button>`;
+    }).join('');
+    return `<div class="center"><div class="title sm">${crumbs()}</div>
+      <div class="subtitle">${P.nav.length === 1 ? 'Pick what to practice. Progress is saved in this browser.' : 'Green words out of total'}</div>
+      <div class="card">${rows}<button class="btn" id="p-back">${P.nav.length > 1 ? '‹ Back' : 'Exit practice'}</button></div></div>`;
+  }
+  function psetPage(n) {
+    const ws = wordsOf(n), k = tally(n), seen = k.g + k.y + k.r, run = dojo.run[n.id];
+    const mid = run && run.i > 0 && run.i < run.q.length && run.rnd === !!dojo.rnd[n.id] && run.hl === !!(n.long && dojo.hideLong);
+    return `<div class="center"><div class="title sm">${crumbs()}</div>
+      <div class="subtitle">${ws.length} word${ws.length === 1 ? '' : 's'}${n.opening ? ' · enter only the first word, the rest of the line is shown' : ''}</div>
+      <div class="card">
+        ${bar(k, ws.length)}
+        <div class="legend"><span><i class="dot g"></i>Complete ${k.g}</span><span><i class="dot y"></i>Practicing ${k.y}</span><span><i class="dot r"></i>Missed ${k.r}</span><span><i class="dot"></i>New ${ws.length - seen}</span></div>
+        <label class="field">Random order<input type="checkbox" id="p-rnd" ${dojo.rnd[n.id] ? 'checked' : ''}></label>
+        ${n.long && n.words.some(w => DIST.get(w) >= LONG) ? `<label class="field">Hide ${LONG}+ step words<input type="checkbox" id="p-long" ${dojo.hideLong ? 'checked' : ''}></label>` : ''}
+        <button class="btn primary" id="p-start">${mid ? `Continue (${run.i} / ${run.q.length})` : 'Start'}</button>
+        ${mid ? '<button class="btn" id="p-restart">Start over</button>' : ''}
+        ${k.r ? `<button class="btn" id="p-missed">Review missed (${k.r})</button>` : ''}
+        ${k.y ? `<button class="btn" id="p-prac">Review practicing (${k.y})</button>` : ''}
+        ${seen ? `<button class="btn leave-btn ${P.confirm ? 'danger' : ''}" id="p-reset">${P.confirm ? 'Tap again to reset' : 'Reset progress for this set'}</button>` : ''}
+        <button class="btn" id="p-back">‹ Back</button>
+      </div></div>`;
+  }
+  function pplay() {
+    const g = P.g, s = P.set, o = s && s.opening, last = g.path[g.path.length - 1], n = g.path.length - 1, best = DIST.get(g.start);
+    const was = s && (dojo.st[s.id] || {})[g.start];
+    let res = '';
+    if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).join(' → ')}`}`;
+    else if (g.done) {
+      const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).join(' → ')}`
+        : o ? (DIST.get(g.first) === best - 1 ? 'best first word' : 'not a closer word') + ` · closer: ${closer(g.start).join(', ')}`
+        : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathFrom(g.start).join(' → ')}`;
+      res = `<i class="dot ${g.grade}"></i>${GRADE[g.grade]} · ${why}${!g.skipped && g.hints ? ' · Hint used' : ''}${!g.skipped && g.peek ? ' · path shown' : ''}`;
+    }
+    return `<div class="game"><div class="main">
+      <div class="heading">${g.start} → POOP</div>
+      <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Free play · ${P.solved} solved`}</div>
+      <div class="actions three">
+        <button class="btn" id="p-undo" ${!g.done && n && !o ? '' : 'disabled'}>${ICON.undo} Undo</button>
+        <button class="btn" id="p-hint" ${g.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
+        <button class="btn" id="p-skip" ${g.done ? 'disabled' : ''}>${ICON.skip} Skip</button></div>
+      <div class="board" id="board">${g.path.map(w => tiles(w)).join('')}${g.done ? '' : tiles(typed, { input: true, shake })}</div>
+      <div class="msg">${esc(msg)}</div>
+      ${hintOn && !g.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
+      ${g.done ? `<div class="done">${res}</div><button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
+      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : '‹ Back to practice menu'}</button>
+    </div></div>`;
+  }
+  function psummary() {
+    const c = P.run.c, s = P.set;
+    return `<div class="center"><div class="title sm">${esc(s.label)}</div>
+      <div class="subtitle">${P.run.kind === 'all' ? 'Set finished' : 'Review finished'} · ${P.run.q.length} word${P.run.q.length === 1 ? '' : 's'}</div>
+      <div class="card">${bar(c, P.run.q.length)}
+        <div class="legend"><span><i class="dot g"></i>Complete ${c.g}</span><span><i class="dot y"></i>Practicing ${c.y}</span><span><i class="dot r"></i>Missed ${c.r}</span></div>
+        <button class="btn primary" id="p-again">Go again (Enter)</button>
+        <button class="btn" id="p-exit">‹ Back to set</button></div></div>`;
+  }
+  const practice = () => (P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : pmenu());
+  function pclick(b) {
+    const node = P.nav[P.nav.length - 1];
+    if (b.dataset.i != null) {
+      const c = node.children[b.dataset.i];
+      if (c.free) { P.set = P.run = null; newWord(); } else P.nav.push(c);
+      return render();
+    }
+    if (b.id !== 'p-reset') P.confirm = false;
+    switch (b.id) {
+      case 'p-back': if (P.nav.length > 1) P.nav.pop(); else P = null; break;
+      case 'p-exit': P.view = 'menu'; typed = ''; msg = ''; break;
+      case 'p-start': startRun(node, 'all'); break;
+      case 'p-restart': startRun(node, 'all', true); break;
+      case 'p-missed': startRun(node, 'r'); break;
+      case 'p-prac': startRun(node, 'y'); break;
+      case 'p-again': startRun(P.set, P.run.kind, true); break;
+      case 'p-reset':
+        if (!P.confirm) P.confirm = true;
+        else { P.confirm = false; delete dojo.st[node.id]; delete dojo.run[node.id]; saveDojo(); }
+        break;
+      case 'p-next': newWord(); break;
+      case 'p-skip': if (!P.g.done) { if (P.set) finish(true); else newWord(); } break;
+      case 'p-undo': { const g = P.g; if (!g.done && g.path.length > 1) { g.path.pop(); typed = ''; if (g.byHint[g.byHint.length - 1] === g.path.length) { g.byHint.pop(); g.hints--; } } break; }
+      case 'p-hint': { const g = P.g; if (!g.done) { g.hints++; g.byHint.push(g.path.length); return pmove(NEXT.get(g.path[g.path.length - 1])); } break; }
+      case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
+      default: return;
+    }
     render();
   }
   function pkey(k) {
-    if (P.done) { if (k === 'Enter') { nextPractice(); render(); } return; }
-    const last = P.path[P.path.length - 1];
+    if (P.view === 'summary') { if (k === 'Enter') { startRun(P.set, P.run.kind, true); render(); } return; }
+    if (P.view !== 'play') return;
+    const g = P.g;
+    if (g.done) { if (k === 'Enter') { newWord(); render(); } return; }
+    const last = g.path[g.path.length - 1];
     if (k === 'Enter') {
       if (typed.length < 4) return flash('Not enough letters');
       let d = 0; for (let i = 0; i < 4; i++) if (typed[i] !== last[i]) d++;
@@ -387,15 +540,12 @@
   app.addEventListener('click', e => {
     const b = e.target.closest('button, #copy, #ov, #board');
     if (!b) return;
+    if (P) return pclick(b);
     if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; render(); } return; }
     switch (b.id) {
       case 'create': return enter('create');
       case 'join': return enter('join');
-      case 'practice': if (!STARTS.length) { error = 'Still loading the word list, try again'; return render(); } error = ''; nextPractice(); return render();
-      case 'p-exit': P = null; typed = ''; msg = ''; return render();
-      case 'p-next': case 'p-skip': nextPractice(); return render();
-      case 'p-undo': if (!P.done && P.path.length > 1) { P.path.pop(); if (P.byHint[P.byHint.length - 1] === P.path.length) { P.byHint.pop(); P.hints--; } typed = ''; render(); } return;
-      case 'p-hint': if (!P.done) { P.hints++; P.byHint.push(P.path.length); pmove(NEXT.get(P.path[P.path.length - 1])); } return;
+      case 'practice': if (!STARTS.length || !TREE) { error = 'Still loading practice sets, try again'; return render(); } error = ''; P = { nav: [TREE], view: 'menu', solved: 0 }; return render();
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
       case 'copylink':
         if (navigator.share && window.innerWidth <= 700) { navigator.share({ title: 'Poople Party', url: inviteLink() }).catch(() => {}); return; }
@@ -422,6 +572,8 @@
     }
   });
   app.addEventListener('change', e => {
+    if (e.target.id === 'p-rnd') { const n = P.nav[P.nav.length - 1]; dojo.rnd[n.id] = e.target.checked; saveDojo(); return render(); }
+    if (e.target.id === 'p-long') { dojo.hideLong = e.target.checked; saveDojo(); return render(); }
     if (e.target.id && e.target.id.startsWith('s-')) send({ t: 'settings', settings: readSettings() });
   });
   app.addEventListener('keydown', e => {
@@ -431,7 +583,7 @@
   });
 
   function key(k) {
-    if (k === '`') { if (hintKey) { hintOn = !hintOn; render(); } return; }
+    if (k === '`') { if (hintKey) { hintOn = !hintOn; if (hintOn && P && P.view === 'play' && !P.g.done) P.g.peek = true; render(); } return; }
     if (P) return pkey(k);
     if (!S || S.state !== 'playing') return;
     const p = me();
