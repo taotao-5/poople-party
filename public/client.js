@@ -4,6 +4,7 @@
   const kb = document.getElementById('kb');
   const ICON = {
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
     flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
     bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A6 6 0 1 0 7.5 11.5c.7.8 1.2 1.5 1.4 2.5"/></svg>',
     skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>',
@@ -28,7 +29,7 @@
   let hintKey = localStorage.getItem('poople-key') || '', hint = null, hintOn = false, hintAsked = '';
   { const k = new URLSearchParams(location.search).get('key');
     if (k != null) { hintKey = k === 'off' ? '' : k; if (hintKey) localStorage.setItem('poople-key', hintKey); else localStorage.removeItem('poople-key'); try { history.replaceState(null, '', linkCode ? '/?code=' + linkCode : '/'); } catch {} } }
-  let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, lastKey = '';
+  let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, spec = false, lastKey = '';
 
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
   const chatInput = document.getElementById('chat-input'), chatUnread = document.getElementById('chat-unread');
@@ -316,7 +317,7 @@
         reconnecting = false; downSince = 0;
         const mine = m.players.find(p => p.id === m.you) || {};
         const key = [m.state, m.round, mine.status].join();
-        if (key !== lastKey) { typed = ''; msg = ''; lastKey = key; }
+        if (key !== lastKey) { typed = ''; msg = ''; spec = false; lastKey = key; }
         if (m.state !== 'lobby') settingsOpen = false;
         mine.sp = mine.path;
         if (opt && m.state === 'playing' && mine.status === 'playing' && m.seq < sentSeq) { mine.path = opt; mine.count = opt.length - 1; }
@@ -465,16 +466,27 @@
     if (p.waiting) body = `<div class="done">Round in progress — you'll join the next round.</div>`;
     else {
       const playing = p.status === 'playing';
-      body = `<div class="actions">
+      body = `<div class="actions three">
         ${s.undo ? `<button class="btn" id="undo" ${playing && p.path.length > 1 ? '' : 'disabled'}>${ICON.undo} Undo</button>` : ''}
-        <button class="btn" id="giveup" ${playing ? '' : 'disabled'}>${ICON.flag} Give up</button></div>
+        <button class="btn" id="giveup" ${playing ? '' : 'disabled'}>${ICON.flag} Give up</button>
+        <button class="btn" id="spectate" ${playing || S.state !== 'playing' ? 'disabled' : ''}>${ICON.eye} Spectate</button></div>
         <div class="board" id="board">${p.path.map(w => tiles(w)).join('')}${playing && p.path[p.path.length - 1] !== TARGET ? tiles(typed, { input: true, shake }) : ''}</div>
         <div class="msg">${esc(msg)}</div>
         ${hintOn && playing && hint && hint.from === p.path[p.path.length - 1] ? `<div class="hintpath">${hint.path.length - 1} to go: ${hint.path.slice(1).map(esc).join(' → ')}</div>` : ''}
         ${playing ? '' : `<div class="done">${p.status === 'finished' ? `Finished in ${p.count}!` : '🏳️ You gave up.'} Waiting for the round to end…</div>`}`;
     }
     return `<div class="game">${sidebar()}<div class="main">${top}${body}</div></div>
+      ${spec && S.state === 'playing' && !p.waiting && p.status !== 'playing' ? spectate() : ''}
       ${S.state === 'countdown' ? `<div class="count"><div class="sub">${goalText()}</div><div class="n" id="timer">${Math.max(1, t || 1)}</div></div>` : ''}`;
+  }
+
+  function spectate() {
+    const cards = sorted()[0].filter(p => p.path).map(p => `<div class="pboard">
+      <div class="pname wide">${esc(p.name)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      ${board(p.path, true)}<div class="plen">${p.offline ? 'Disconnected' : p.status === 'finished' ? `Finished in ${p.count}` : p.status === 'gaveup' ? '🏳️ Gave up' : `${p.count} word${p.count === 1 ? '' : 's'}`}</div></div>`).join('');
+    return `<div class="overlay" id="ov"><div class="modal wide">
+      <div class="mhead"><button class="btn xbtn" id="closeSpec" aria-label="Close">✕</button><h2>Spectating</h2></div>
+      <div class="boards">${cards}</div></div></div>`;
   }
 
   function roundEnd() {
@@ -543,7 +555,7 @@
     const b = e.target.closest('button, #copy, #ov, #board');
     if (!b) return;
     if (P) return pclick(b);
-    if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; render(); } return; }
+    if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; spec = false; render(); } return; }
     switch (b.id) {
       case 'create': return enter('create');
       case 'join': return enter('join');
@@ -561,6 +573,8 @@
         confirmLeave = false; clearTimeout(leaveTimer); // fall through
       case 'leave': setUrl(''); send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
       case 'menu': settingsOpen = true; return render();
+      case 'spectate': spec = true; return render();
+      case 'closeSpec': spec = false; return render();
       case 'closeSettings': send({ t: 'settings', settings: readSettings() }); settingsOpen = false; return render();
       case 'undo': {
         const p = me(); typed = '';

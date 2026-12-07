@@ -14,7 +14,7 @@ button:disabled { opacity: .45; cursor: default; }
 .btn:hover:not(:disabled) { background: var(--tile); }
 .btn.primary { background: var(--brown); border-color: var(--brown); color: #fff; font-weight: 700; box-shadow: 0 3px 0 var(--brown-dark); }
 .btn.primary:hover:not(:disabled) { background: #86502b; }
-.btn svg { width: 17px; height: 17px; }
+.btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 .input { font: inherit; font-size: 16px; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--text); width: 100%; }
 .input:focus { outline: none; border-color: #999; }
 
@@ -103,7 +103,7 @@ button:disabled { opacity: .45; cursor: default; }
 .banner { margin-top: 10px; padding: 8px 18px; border-radius: 999px; background: var(--brown); color: #fff; font-weight: 700; text-align: center; }
 .actions { display: flex; gap: 10px; margin: 16px 0 20px; }
 .actions .btn { min-width: 150px; }
-.actions.three .btn { min-width: 0; flex: 1; padding-left: 14px; padding-right: 14px; }
+.actions.three .btn { min-width: 0; flex: 1 0 auto; padding-left: 14px; padding-right: 14px; white-space: nowrap; }
 .net { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 7px 16px; border-radius: 999px; background: #b3261e; color: #fff; font-size: 14px; font-weight: 700; }
 .invite { text-align: center; color: var(--muted); }
 .invite b { color: var(--brown); letter-spacing: .08em; }
@@ -125,6 +125,10 @@ button:disabled { opacity: .45; cursor: default; }
 .pboard .pts { position: absolute; top: 6px; right: 12px; font-size: 24px; font-weight: 800; color: var(--brown); }
 .pboard .ptotal { font-size: 16px; font-weight: 700; color: var(--brown); margin-top: -4px; }
 .pboard .ptotal b { font-size: 26px; font-weight: 800; }
+.pboard .pname.wide { max-width: 150px; }
+.mhead { position: relative; display: flex; justify-content: center; align-items: center; min-height: 36px; }
+.mhead h2 { margin: 0; }
+.xbtn { position: absolute; left: 0; top: 0; width: 36px; height: 36px; padding: 0; min-width: 0; font-size: 16px; }
 .pboard .plen { font-size: 14px; color: var(--muted); margin-top: auto; }
 .shortest { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .shortest .paths { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; }

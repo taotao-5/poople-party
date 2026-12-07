@@ -77,7 +77,8 @@ const isGolf = l => l.settings.mode === 'golf';
 
 function view(l, me) {
   const reveal = l.state === 'roundEnd';
-  const hideCounts = l.settings.mode === 'shortest' && !reveal;
+  const spectating = l.state === 'playing' && (me.status === 'finished' || me.status === 'gaveup');
+  const hideCounts = l.settings.mode === 'shortest' && !reveal && !spectating;
   return {
     t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings,
     seq: me.seq, round: l.round, startWord: l.state === 'playing' || reveal ? l.startWord : null,
@@ -86,7 +87,7 @@ function view(l, me) {
     players: l.players.map(p => ({
       id: p.id, name: p.name, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
-      path: reveal || p.id === me.id ? p.path : null,
+      path: reveal || spectating || p.id === me.id ? p.path : null,
       roundPoints: reveal ? p.roundPoints : null,
     })),
   };
