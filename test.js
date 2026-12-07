@@ -81,11 +81,20 @@ const close = cs => cs.forEach(c => c.ws.close());
 
   // golf: length added; give up = 5 + optimal; game over after N rounds, lowest wins
   cs = await lobby(2, { mode: 'golf', rounds: 1 });
-  await play(cs[0], true); cs[1].send({ t: 'giveup' });
+  const others = c => c.s.players.filter(p => p.id !== c.s.you).map(p => p.path);
+  await sleep(30); assert.deepStrictEqual(others(cs[1]), [null]); // boards are hidden while you are still playing
+  await play(cs[0], true); await cs[0].until(s => s.players[0].status === 'finished');
+  assert.strictEqual(others(cs[0])[0].length, 1); // and shown live once you are done
+  cs[1].send({ t: 'giveup' });
   await cs[0].until(s => s.state === 'roundEnd');
   const opt = cs[0].s.shortest.length - 1;
   assert.deepStrictEqual(pts(cs[0]), [opt + 2, opt + 5]);
   assert.ok(cs[0].s.gameOver); assert.deepStrictEqual(cs[0].s.winners, [cs[0].s.you]);
+  // final round results are followed by a separate end-of-game screen with stats
+  cs[0].send({ t: 'next' }); await cs[0].until(s => s.state === 'gameEnd');
+  const st = cs[0].s.players.map(p => p.stats);
+  assert.deepStrictEqual(st.map(x => [x.played, x.solved, x.perfect, x.firsts, x.words]), [[1, 1, 0, 1, opt + 2], [1, 0, 0, 0, 0]]);
+  assert.ok(st[0].best >= 0 && st[1].best === null);
   cs[0].send({ t: 'next' }); await cs[0].until(s => s.state === 'lobby');
   assert.strictEqual(cs[0].me().score, 0);
   close(cs);
@@ -172,7 +181,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   back.ws.close(); await cs[0].until(s => s.players.length === 1);
   // last player left in a game wins and the game ends
   assert.ok(cs[0].s.gameOver && cs[0].s.walkover); assert.deepStrictEqual(cs[0].s.winners, [cs[0].s.you]);
-  assert.strictEqual(cs[0].s.state, 'roundEnd');
+  assert.strictEqual(cs[0].s.state, 'gameEnd');
   cs[0].send({ t: 'next' }); await cs[0].until(s => s.state === 'lobby' && !s.walkover);
   const gone = await client(); gone.send({ t: 'resume', code: sess.code, token: sess.token });
   await sleep(100); assert.ok(gone.error);

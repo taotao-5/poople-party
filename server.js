@@ -68,8 +68,9 @@ function cleanName(name, lobby) {
   }
   return n;
 }
+const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, time: 0, best: null });
 function newPlayer(ws, name, lobby) {
-  return { id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null };
+  return { id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
@@ -77,7 +78,7 @@ const isGolf = l => l.settings.mode === 'golf';
 
 function view(l, me) {
   const reveal = l.state === 'roundEnd';
-  const spectating = l.state === 'playing' && (me.status === 'finished' || me.status === 'gaveup');
+  const spectating = l.state === 'playing' && (me.waiting || me.status === 'finished' || me.status === 'gaveup');
   const hideCounts = l.settings.mode === 'shortest' && !reveal && !spectating;
   return {
     t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings,
@@ -89,6 +90,7 @@ function view(l, me) {
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
       path: reveal || spectating || p.id === me.id ? p.path : null,
       roundPoints: reveal ? p.roundPoints : null,
+      stats: l.state === 'gameEnd' ? p.stats : null,
     })),
   };
 }
@@ -114,7 +116,7 @@ function startRound(l) {
     p.status = 'playing'; p.path = [l.startWord]; p.finishedAt = 0; p.roundPoints = null;
   }
   setTimer(l, COUNTDOWN_MS, () => {
-    l.state = 'playing';
+    l.state = 'playing'; l.roundStart = Date.now();
     const m = l.settings.mode;
     if (m === 'shortest' || m === 'golf') setTimer(l, l.settings.timeLimit * 1000, () => endRound(l));
     else setTimer(l, null);
@@ -161,6 +163,14 @@ function endRound(l) {
     else first.roundPoints = 1;
   }
   for (const p of ps) p.score += p.roundPoints;
+  for (const p of ps) {
+    const st = p.stats; st.played++;
+    if (p.status !== 'finished') continue;
+    st.solved++; st.words += len(p); st.time += p.finishMs;
+    if (len(p) === optimal) st.perfect++;
+    if (p.finishedAt === 1) st.firsts++;
+    if (st.best == null || p.finishMs < st.best) st.best = p.finishMs;
+  }
   l.shortest = shortestPath(l.startWord);
   l.state = 'roundEnd';
   l.gameOver = false; l.winners = [];
@@ -172,14 +182,20 @@ function endRound(l) {
       if (b >= l.settings.target) { l.gameOver = true; l.winners = ps.filter(p => p.score === b).map(p => p.id); }
     }
   }
-  if (!l.gameOver) setTimer(l, ROUND_END_MS, () => startRound(l));
+  setTimer(l, ROUND_END_MS, () => (l.gameOver ? endGame(l) : startRound(l)));
+  broadcast(l);
+}
+
+function endGame(l) {
+  setTimer(l, null);
+  l.state = 'gameEnd';
   broadcast(l);
 }
 
 function toLobby(l) {
   setTimer(l, null);
   l.state = 'lobby'; l.round = 0; l.gameOver = false; l.walkover = false; l.winners = []; l.first = null; l.shortest = null; l.startWord = null;
-  for (const p of l.players) { p.score = 0; p.ready = false; p.waiting = false; p.status = 'idle'; p.path = []; p.roundPoints = null; }
+  for (const p of l.players) { p.score = 0; p.ready = false; p.waiting = false; p.status = 'idle'; p.path = []; p.roundPoints = null; p.stats = newStats(); }
   broadcast(l);
 }
 
@@ -192,7 +208,7 @@ function walkover(l) {
   if (!l.startWord) l.startWord = START_WORDS[0];
   l.shortest = l.shortest || shortestPath(l.startWord);
   if (!p.path.length) p.path = [l.startWord];
-  l.state = 'roundEnd'; l.gameOver = true; l.walkover = true; l.winners = [p.id];
+  l.state = 'gameEnd'; l.gameOver = true; l.walkover = true; l.winners = [p.id];
   broadcast(l);
 }
 function attach(ws, l, p) {
@@ -285,8 +301,9 @@ const handlers = {
   start(ws) { const l = ws.lobby; if (l.hostId === ws.player.id && l.state === 'lobby') startRound(l); },
   next(ws) {
     const l = ws.lobby;
-    if (l.hostId !== ws.player.id || l.state !== 'roundEnd') return;
-    if (l.gameOver) toLobby(l); else startRound(l);
+    if (l.hostId !== ws.player.id) return;
+    if (l.state === 'gameEnd') toLobby(l);
+    else if (l.state === 'roundEnd') { if (l.gameOver) endGame(l); else startRound(l); }
   },
   word(ws, m) {
     const l = ws.lobby, p = ws.player;
@@ -299,7 +316,7 @@ const handlers = {
     if (!WORDS.has(w)) return send(ws, { t: 'reject', msg: 'Not in word list' });
     p.path.push(w);
     if (w === TARGET) {
-      p.status = 'finished'; p.finishedAt = ++l.finishSeq;
+      p.status = 'finished'; p.finishedAt = ++l.finishSeq; p.finishMs = Date.now() - l.roundStart;
       if (l.settings.mode === 'fts' && !l.first) {
         l.first = { id: p.id, name: p.name, len: p.path.length - 1 };
         setTimer(l, l.settings.bonusTime * 1000, () => endRound(l));

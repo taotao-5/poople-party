@@ -5,6 +5,7 @@
   const ICON = {
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
     eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+    trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>',
     flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
     bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A6 6 0 1 0 7.5 11.5c.7.8 1.2 1.5 1.4 2.5"/></svg>',
     skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>',
@@ -378,7 +379,7 @@
     if (p.waiting) return 'Joins next round';
     if (p.status === 'gaveup') return '🏳️ Gave up';
     const mode = S.settings.mode;
-    if (mode === 'shortest' && S.state !== 'roundEnd') return p.status === 'finished' ? 'Finished' : p.id === S.you ? `${p.count} word${p.count === 1 ? '' : 's'}` : '?';
+    if (mode === 'shortest' && S.state !== 'roundEnd' && p.count == null) return p.status === 'finished' ? 'Finished' : '?';
     if (p.status === 'finished') return `Finished in ${p.count}`;
     return `${p.count} word${p.count === 1 ? '' : 's'}`;
   }
@@ -463,7 +464,7 @@
     if (S.first) top += `<div class="banner">${esc(S.first.name)} finished in ${S.first.len}!</div>`;
     if (t != null && S.state === 'playing') top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
     let body;
-    if (p.waiting) body = `<div class="done">Round in progress — you'll join the next round.</div>`;
+    if (p.waiting) body = `<div class="done">Spectating — you'll join the next round.</div>${S.state === 'playing' ? `<div class="boards spec">${specCards()}</div>` : ''}`;
     else {
       const playing = p.status === 'playing';
       body = `<div class="actions three">
@@ -480,10 +481,13 @@
       ${S.state === 'countdown' ? `<div class="count"><div class="sub">${goalText()}</div><div class="n" id="timer">${Math.max(1, t || 1)}</div></div>` : ''}`;
   }
 
-  function spectate() {
-    const cards = sorted()[0].filter(p => p.path).map(p => `<div class="pboard">
+  function specCards() {
+    return sorted()[0].filter(p => p.path).map(p => `<div class="pboard">
       <div class="pname wide">${esc(p.name)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
       ${board(p.path, true)}<div class="plen">${p.offline ? 'Disconnected' : p.status === 'finished' ? `Finished in ${p.count}` : p.status === 'gaveup' ? '🏳️ Gave up' : `${p.count} word${p.count === 1 ? '' : 's'}`}</div></div>`).join('');
+  }
+  function spectate() {
+    const cards = specCards();
     return `<div class="overlay" id="ov"><div class="modal wide">
       <div class="mhead"><button class="btn xbtn" id="closeSpec" aria-label="Close">✕</button><h2>Spectating</h2></div>
       <div class="boards">${cards}</div></div></div>`;
@@ -492,15 +496,15 @@
   function roundEnd() {
     const [act] = sorted(), t = secsLeft();
     const winners = S.players.filter(p => S.winners.includes(p.id)).map(p => p.name);
-    const title = S.walkover ? `Everyone else left — ${winners.map(esc).join(' & ')} wins the game!` : S.gameOver ? `${winners.map(esc).join(' & ')} win${winners.length === 1 ? 's' : ''} the game!` : `Round ${S.round} results`;
+    const title = `Round ${S.round} results${S.gameOver ? ' · final round' : ''}`;
     const cards = act.map(p => {
-      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : S.walkover && p.status !== 'gaveup' ? 'Round not finished' : '🏳️ Gave up';
+      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : '🏳️ Gave up';
       return `<div class="pboard ${S.gameOver && S.winners.includes(p.id) ? 'win' : ''}">
         <div class="pname">${esc(p.name)}</div><div class="pts">+${p.roundPoints}</div>
         ${board(p.path, true)}<div class="plen">${len}</div><div class="ptotal"><b>${p.score}</b></div></div>`;
     }).join('');
     const foot = S.gameOver
-      ? (isHost() ? '<button class="btn primary" id="next">Back to lobby</button>' : '<span class="hint">Waiting for the host to return to the lobby</span>')
+      ? `<span class="hint">Final results in <b id="timer">${t}</b>s</span>${isHost() ? '<button class="btn primary" id="next">Final results</button>' : ''}`
       : `<span class="hint">Next round in <b id="timer">${t}</b>s</span>${isHost() ? '<button class="btn primary" id="next">Next round</button>' : ''}`;
     return `<div class="game">${sidebar()}<div class="main"></div></div>
       <div class="overlay"><div class="modal wide">
@@ -512,12 +516,44 @@
       </div></div>`;
   }
 
+  function gameEnd() {
+    const [act] = sorted(), secs = ms => (ms / 1000).toFixed(1) + 's';
+    const winners = act.filter(p => S.winners.includes(p.id));
+    const names = winners.map(p => esc(p.name)).join(' & ');
+    const rank = p => 1 + act.filter(q => (golf() ? q.score < p.score : q.score > p.score)).length;
+    const stat = (v, label) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
+    const rows = act.map(p => {
+      const st = p.stats || {}, r = rank(p);
+      return `<div class="rrow ${r === 1 ? 'win' : ''}">
+        <div class="rank">${r}</div>
+        <div class="rname">${esc(p.name)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+        <div class="rscore">${p.score}</div>
+        <div class="stats">${stat(`${st.solved} / ${st.played}`, 'solved')}${stat(st.perfect, 'shortest paths')}${stat(st.firsts, 'first to finish')}${stat(st.solved ? (st.words / st.solved).toFixed(1) : '–', 'avg words')}${stat(st.solved ? secs(st.time / st.solved) : '–', 'avg time')}${stat(st.best == null ? '–' : secs(st.best), 'best time')}</div></div>`;
+    }).join('');
+    const top = (f, label, fmt) => {
+      const c = act.filter(p => p.stats && f(p.stats) != null);
+      if (!c.length) return '';
+      const best = c.reduce((a, b) => (f(b.stats) > f(a.stats) ? b : a));
+      return f(best.stats) > 0 || fmt ? `<div class="award"><span>${label}</span><b>${esc(best.name)}</b><i>${fmt ? fmt(best.stats) : f(best.stats)}</i></div>` : '';
+    };
+    const awards = act.length > 1 ? top(s => (s.best == null ? null : -s.best), 'Fastest solve', s => secs(s.best)) + top(s => s.perfect, 'Most shortest paths') + top(s => s.firsts, 'Most first finishes') : '';
+    return `<div class="center gameend">
+      <div class="gotag">Game over</div>
+      <div class="title">${ICON.trophy} ${names} win${winners.length === 1 ? 's' : ''}!</div>
+      <div class="subtitle">${S.walkover ? 'Everyone else left · ' : ''}${esc(MODES[S.settings.mode][0])} · ${S.round} round${S.round === 1 ? '' : 's'} played</div>
+      ${awards ? `<div class="awards">${awards}</div>` : ''}
+      <h3 class="rhead">Final rankings${golf() ? ' (low wins)' : ''}</h3>
+      <div class="ranks">${rows}</div>
+      <div class="footer">${isHost() ? '<button class="btn primary" id="next">Back to lobby</button>' : '<span class="hint">Waiting for the host to return to the lobby</span>'}${leaveBtn()}</div>
+    </div>`;
+  }
+
   function render() {
     const focused = document.activeElement && document.activeElement.id;
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
-    app.innerHTML = P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : game())
+    app.innerHTML = P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
     if (P) {}
     else if (!S && !reconnecting) {
