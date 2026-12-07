@@ -528,7 +528,7 @@
         <div class="rank">${r}</div>
         <div class="rname">${esc(p.name)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <div class="rscore">${p.score}</div>
-        <div class="stats">${stat(`${st.solved} / ${st.played}`, 'solved')}${stat(st.perfect, 'shortest paths')}${stat(st.firsts, 'first to finish')}${stat(st.solved ? (st.words / st.solved).toFixed(1) : '–', 'avg words')}${stat(st.solved ? secs(st.time / st.solved) : '–', 'avg time')}${stat(st.best == null ? '–' : secs(st.best), 'best time')}</div></div>`;
+        <div class="stats">${stat(`${st.solved} / ${st.played}`, 'solved')}${stat(st.perfect, 'shortest paths')}${stat(st.firsts, 'first to finish')}${stat('+' + st.over, 'words over shortest')}${stat(st.solved ? secs(st.time / st.solved) : '–', 'avg time')}${stat(st.time ? (st.words / (st.time / 1000)).toFixed(2) : '–', 'words / sec')}</div></div>`;
     }).join('');
     const top = (f, label, fmt) => {
       const c = act.filter(p => p.stats && f(p.stats) != null);

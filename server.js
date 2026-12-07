@@ -68,7 +68,7 @@ function cleanName(name, lobby) {
   }
   return n;
 }
-const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, time: 0, best: null });
+const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, over: 0, time: 0, best: null });
 function newPlayer(ws, name, lobby) {
   return { id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
@@ -165,8 +165,8 @@ function endRound(l) {
   for (const p of ps) p.score += p.roundPoints;
   for (const p of ps) {
     const st = p.stats; st.played++;
-    if (p.status !== 'finished') continue;
-    st.solved++; st.words += len(p); st.time += p.finishMs;
+    if (p.status !== 'finished') { st.over += 6; continue; }
+    st.solved++; st.words += len(p); st.over += len(p) - optimal; st.time += p.finishMs;
     if (len(p) === optimal) st.perfect++;
     if (p.finishedAt === 1) st.firsts++;
     if (st.best == null || p.finishMs < st.best) st.best = p.finishMs;

@@ -95,6 +95,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   const st = cs[0].s.players.map(p => p.stats);
   assert.deepStrictEqual(st.map(x => [x.played, x.solved, x.perfect, x.firsts, x.words]), [[1, 1, 0, 1, opt + 2], [1, 0, 0, 0, 0]]);
   assert.ok(st[0].best >= 0 && st[1].best === null);
+  assert.deepStrictEqual(st.map(x => x.over), [2, 6]); // words above the shortest path, +6 for a give-up
   cs[0].send({ t: 'next' }); await cs[0].until(s => s.state === 'lobby');
   assert.strictEqual(cs[0].me().score, 0);
   close(cs);
