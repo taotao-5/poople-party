@@ -445,7 +445,7 @@
     const num = (id, label, v, lo, hi) => `<label class="field">${label}<input class="input" type="number" id="s-${id}" min="${lo}" max="${hi}" value="${v}"></label>`;
     return `<div class="overlay" id="ov"><div class="modal">
       <h2>Lobby settings</h2>
-      ${num('playerLimit', 'Player limit', s.playerLimit, 1, 4)}
+      ${num('playerLimit', 'Player limit', s.playerLimit, 1, 8)}
       <label class="field">Scoring system<select class="input" id="s-mode">${Object.keys(MODES).map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${MODES[k][0]}</option>`).join('')}</select></label>
       <div class="modedesc">${MODES[m][1]}</div>
       ${m === 'shortest' || m === 'golf' ? num('timeLimit', 'Time limit (seconds)', s.timeLimit, 5, 60) : ''}

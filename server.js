@@ -271,7 +271,7 @@ const handlers = {
     const s = m.settings || {}, cur = l.settings;
     const mode = MODES.includes(s.mode) ? s.mode : cur.mode;
     l.settings = {
-      playerLimit: Math.max(l.players.length, clamp(s.playerLimit, 1, 4, cur.playerLimit)),
+      playerLimit: Math.max(l.players.length, clamp(s.playerLimit, 1, 8, cur.playerLimit)),
       mode,
       timeLimit: clamp(s.timeLimit, 5, 60, cur.timeLimit),
       bonusTime: clamp(s.bonusTime, 5, 60, cur.bonusTime),
