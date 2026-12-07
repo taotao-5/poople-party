@@ -159,7 +159,7 @@ button:disabled { opacity: .45; cursor: default; }
 .mcount { font-size: 13px; color: var(--muted); }
 .pbar { grid-column: 1 / -1; display: flex; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .pbar i { display: block; }
-.g, .dot.g { background: #2e9e4f; } .y { background: #e0b020; } .r { background: #c93a30; }
+.g, .dot.g { background: #2e9e4f; } .y, .dot.y { background: #e0b020; } .r, .dot.r { background: #c93a30; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--border); margin-right: 6px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .done { max-width: 420px; text-align: center; }
