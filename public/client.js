@@ -43,11 +43,17 @@
   let opt = null, sentSeq = 0, WORDS = null;
   fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); }).catch(() => {});
   // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
-  let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null;
+  let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null;
+  const CIDX = {}, CUSTOM = { label: 'Custom', custom: true };
   let dojo = { st: {}, run: {}, rnd: {}, hideLong: false };
+  const MAXD = 11;
   try { Object.assign(dojo, JSON.parse(localStorage.getItem('poople-dojo')) || {}); } catch {}
   const sk = n => n.id.startsWith('eg.') ? 'eg' : n.id;
   for (const k of Object.keys(dojo.st)) if (k.startsWith('eg.')) { dojo.st.eg = Object.assign(dojo.st.eg || {}, dojo.st[k]); delete dojo.st[k]; }
+  // v2: endgame sets now hold every word with a shortest line through them, so half-finished endgame runs are dropped.
+  if (dojo.v !== 2) { for (const k of Object.keys(dojo.run)) if (k.startsWith('eg.')) delete dojo.run[k]; dojo.v = 2; }
+  const C = dojo.custom = Object.assign({ sel: {}, min: 1, max: MAXD, undo: true }, dojo.custom);
+  dojo.rnd.custom = true;
   const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); } catch {} };
   const LONG = 8, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
   const SETNAMES = {
@@ -88,11 +94,18 @@
       ...Object.entries(d.endgames[g].families).map(([k, f]) => ({ label: g === 'NP' ? `${k} (${f.root})` : k, children: [
         set(`eg.${g}.${k}`, 'Study all ' + f.root, f.all, { long: true }),
         ...Object.keys(f.bigames).map(b => set(`eg.${g}.${k}.${b}`, b, f.bigames[b], { long: true }))] }))] });
+    CTREE = Object.entries(d.endgames).map(([g, G]) => ({ id: g, label: g, full: g, words: G.all, kids: Object.entries(G.families).map(([k, f]) => {
+      const fl = g === 'NP' ? `${k} (${f.root})` : k;
+      return { id: `${g}.${k}`, label: fl, full: `${g} › ${fl}`, words: f.all, kids: [
+        { id: `${g}.${k}.root`, label: f.root + ' (root)', full: `${fl} › ${f.root} (root)`, words: [f.root] },
+        ...Object.entries(f.bigames).map(([b, ws]) => ({ id: `${g}.${k}.${b}`, label: b, full: `${fl} › ${b}`, words: ws }))] };
+    }) }));
+    (function index(ns) { for (const n of ns) { CIDX[n.id] = n; if (n.kids) index(n.kids); } })(CTREE);
     TREE = { label: 'Poople Dojo', children: [
       { label: 'Puzzle solver', solver: true, desc: 'Find every shortest line for a word' },
       { label: 'Practice', desc: 'Drills, endgames, decision making and openings', children: [
         group('drills', 'Drills'), { label: 'Endgames', children: [eg('NP'), eg('P')] },
-        group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true })] },
+        group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true }), CUSTOM] },
       { label: 'Endless', free: true, desc: 'Random words, one after another' }] };
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
@@ -109,11 +122,11 @@
   function startRun(n, kind, fresh) {
     const rnd = !!dojo.rnd[n.id], hl = !!(n.long && dojo.hideLong);
     let run = kind === 'all' ? dojo.run[n.id] : null;
-    if (fresh || !run || run.rnd !== rnd || run.hl !== hl || run.i >= run.q.length) {
+    if (fresh || !run || run.rnd !== rnd || run.hl !== hl || run.sig !== n.sig || run.i >= run.q.length) {
       const st = dojo.st[sk(n)] || {};
       const q = wordsOf(n).filter(w => kind === 'all' || st[w] === kind);
       if (rnd) for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
-      run = { kind, rnd, hl, q, i: 0, c: { g: 0, y: 0, r: 0 } };
+      run = { kind, rnd, hl, sig: n.sig, q, i: 0, c: { g: 0, y: 0, r: 0 } };
       if (kind === 'all') dojo.run[n.id] = run;
       saveDojo();
     }
@@ -133,6 +146,7 @@
     const ideal = !skipped && (P.set.opening ? DIST.get(g.path[1]) === DIST.get(g.start) - 1 : g.path.length - 1 === DIST.get(g.start));
     g.grade = skipped ? 'r' : ideal && !g.hints ? 'g' : 'y';
     (dojo.st[sk(P.set)] = dojo.st[sk(P.set)] || {})[g.start] = g.grade;
+    if (P.set.custom) (P.run.res = P.run.res || {})[g.start] = g.grade;
     P.run.c[g.grade]++; P.run.i++; saveDojo();
   }
   function pmove(w) {
@@ -146,18 +160,60 @@
   function pmenu() {
     const node = P.nav[P.nav.length - 1];
     if (node.words) return psetPage(node);
+    if (node.custom) return pcustom();
     if (node === TREE) return `<div class="center"><div class="title sm">${crumbs()}</div>
       <div class="boxes">${node.children.map((c, i) => `<button class="mbox" data-i="${i}"><b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
       <button class="btn" id="p-back">Exit dojo</button></div>`;
     const rows = node.children.map((c, i) => {
       const t = c.words && wordsOf(c).length, k = c.words && tally(c);
       return `<button class="mrow" data-i="${i}"><span class="mlabel">${esc(c.label)}</span>
-        <span class="mcount">${c.words ? `${k.g} / ${t}` : c.free ? 'all words' : leaves(c) + ' sets'}</span>${c.words ? bar(k, t) : ''}</button>`;
+        <span class="mcount">${c.words ? `${k.g} / ${t}` : c.custom ? 'build your own set' : leaves(c) + ' sets'}</span>${c.words ? bar(k, t) : ''}</button>`;
     }).join('');
     return `<div class="center"><div class="title sm">${crumbs()}</div>
       <div class="subtitle">${P.nav.length === 2 ? 'Pick what to practice. Progress is saved in this browser.' : 'Green words out of total'}</div>
       <div class="card">${rows}<button class="btn" id="p-back">‹ Back</button></div></div>`;
   }
+  // Custom: tick endgame families and bigames, pick a step range, choose whether undo is allowed.
+  // Every chosen word is played once in random order; grades are kept apart from the other sets.
+  const cleaves = n => (n.kids ? n.kids.flatMap(cleaves) : [n]);
+  const inRange = w => DIST.get(w) >= C.min && DIST.get(w) <= C.max;
+  const cpool = () => [...new Set(Object.keys(C.sel).filter(id => C.sel[id] && CIDX[id]).flatMap(id => CIDX[id].words))].filter(inRange);
+  const csig = () => JSON.stringify([Object.keys(C.sel).filter(id => C.sel[id]).sort(), C.min, C.max]);
+  // The widest fully ticked boxes, used to break the end-of-run score down.
+  function ccats() {
+    const out = [], walk = n => { const ls = cleaves(n), on = ls.filter(l => C.sel[l.id]).length; if (on === ls.length) out.push(n); else if (on) n.kids.forEach(walk); };
+    CTREE.forEach(walk);
+    return out;
+  }
+  const cfill = () => `left:${(C.min - 1) * 100 / (MAXD - 1)}%;right:${(MAXD - C.max) * 100 / (MAXD - 1)}%`;
+  function pcustom() {
+    const open = P.copen = P.copen || {};
+    const row = (n, depth) => {
+      const ls = cleaves(n), on = ls.filter(l => C.sel[l.id]).length;
+      return `<div class="crow" style="padding-left:${depth * 24}px">${n.kids ? `<button class="ctog" data-ct="${n.id}" aria-label="Expand">${open[n.id] ? '▾' : '▸'}</button>` : '<span class="ctog"></span>'}
+        <label><input type="checkbox" data-cc="${n.id}" ${on === ls.length ? 'checked' : ''} ${on && on < ls.length ? 'data-some' : ''}>${esc(n.label)}</label><span class="mcount">${n.words.length}</span></div>`
+        + (n.kids && open[n.id] ? n.kids.map(k => row(k, depth + 1)).join('') : '');
+    };
+    const pool = cpool(), st = dojo.st.custom || {}, k = { g: 0, y: 0, r: 0 }, run = dojo.run.custom;
+    for (const w of pool) if (st[w]) k[st[w]]++;
+    const seen = k.g + k.y + k.r, mid = run && run.sig === csig() && run.i > 0 && run.i < run.q.length;
+    return `<div class="center"><div class="title sm">${crumbs()}</div>
+      <div class="subtitle">Tick the families and bigames to include. A word in several boxes is only added once.</div>
+      <div class="card wide">
+        <div class="ctree">${CTREE.map(n => row(n, 0)).join('')}</div>
+        <div class="ctotal"><b id="c-total">${pool.length}</b> word${pool.length === 1 ? '' : 's'} in your set</div>
+        <div class="field">Steps from POOP<b id="c-range">${C.min} – ${C.max}</b></div>
+        <div class="dual"><i class="track"></i><i class="fill" id="c-fill" style="${cfill()}"></i>
+          <input type="range" id="c-min" min="1" max="${MAXD}" value="${C.min}" style="z-index:${C.min > MAXD / 2 ? 2 : 0}" aria-label="Minimum steps"><input type="range" id="c-max" min="1" max="${MAXD}" value="${C.max}" aria-label="Maximum steps"></div>
+        <label class="field">Undos allowed<input type="checkbox" id="c-undo" ${C.undo ? 'checked' : ''}></label>
+        ${pool.length ? `${bar(k, pool.length)}<div class="legend"><span><i class="dot g"></i>Complete ${k.g}</span><span><i class="dot y"></i>Practicing ${k.y}</span><span><i class="dot r"></i>Missed ${k.r}</span><span><i class="dot"></i>New ${pool.length - seen}</span></div>` : ''}
+        <button class="btn primary" id="c-start" ${pool.length ? '' : 'disabled'}>${mid ? `Continue (${run.i} / ${run.q.length})` : 'Start'}</button>
+        ${mid ? '<button class="btn" id="c-restart">Start over</button>' : ''}
+        ${seen ? `<button class="btn leave-btn ${P.confirm ? 'danger' : ''}" id="c-reset">${P.confirm ? 'Tap again to reset' : 'Reset progress for these words'}</button>` : ''}
+        <button class="btn" id="p-back">‹ Back</button>
+      </div></div>`;
+  }
+  const cstart = fresh => startRun({ id: 'custom', label: 'Custom', custom: true, words: cpool(), sig: csig(), noUndo: !C.undo }, 'all', fresh);
   function psetPage(n) {
     const ws = wordsOf(n), k = tally(n), seen = k.g + k.y + k.r, run = dojo.run[n.id];
     const mid = run && run.i > 0 && run.i < run.q.length && run.rnd === !!dojo.rnd[n.id] && run.hl === !!(n.long && dojo.hideLong);
@@ -191,7 +247,7 @@
       <div class="heading">${g.start} → POOP</div>
       <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Endless · ${P.solved} solved`}</div>
       <div class="actions three">
-        <button class="btn" id="p-undo" ${!g.done && n && !o ? '' : 'disabled'}>${ICON.undo} Undo</button>
+        <button class="btn" id="p-undo" ${!g.done && n && !o && !(s && s.noUndo) ? '' : 'disabled'}>${ICON.undo} Undo</button>
         <button class="btn" id="p-hint" ${g.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
         <button class="btn" id="p-skip" ${g.done ? 'disabled' : ''}>${ICON.skip} Skip</button></div>
       <div class="board" id="board">${g.path.map(w => tiles(w)).join('')}${g.done ? '' : tiles(typed, { input: true, shake })}</div>
@@ -207,6 +263,11 @@
       <div class="subtitle">${P.run.kind === 'all' ? 'Set finished' : 'Review finished'} · ${P.run.q.length} word${P.run.q.length === 1 ? '' : 's'}</div>
       <div class="card">${bar(c, P.run.q.length)}
         <div class="legend"><span><i class="dot g"></i>Complete ${c.g}</span><span><i class="dot y"></i>Practicing ${c.y}</span><span><i class="dot r"></i>Missed ${c.r}</span></div>
+        ${s.custom ? ccats().map(n => {
+          const ws = n.words.filter(w => P.run.res && P.run.res[w]), k = { g: 0, y: 0, r: 0 };
+          for (const w of ws) k[P.run.res[w]]++;
+          return ws.length ? `<div class="mrow flat"><span class="mlabel">${esc(n.full)}</span><span class="mcount">${k.g} / ${ws.length}</span>${bar(k, ws.length)}</div>` : '';
+        }).join('') : ''}
         <button class="btn primary" id="p-again">Go again (Enter)</button>
         <button class="btn" id="p-exit">‹ Back to set</button></div></div>`;
   }
@@ -246,7 +307,8 @@
       if (c.free) { P.set = P.run = null; newWord(); } else P.nav.push(c);
       return render();
     }
-    if (b.id !== 'p-reset') P.confirm = false;
+    if (b.dataset.ct) { P.copen[b.dataset.ct] = !P.copen[b.dataset.ct]; return render(); }
+    if (b.id !== 'p-reset' && b.id !== 'c-reset') P.confirm = false;
     switch (b.id) {
       case 'p-back': if (P.nav.length > 1) P.nav.pop(); else P = null; break;
       case 'p-exit': P.view = 'menu'; typed = ''; msg = ''; break;
@@ -259,9 +321,15 @@
         if (!P.confirm) P.confirm = true;
         else { P.confirm = false; const st = dojo.st[sk(node)] || {}; for (const w of node.words) delete st[w]; delete dojo.run[node.id]; saveDojo(); }
         break;
+      case 'c-start': cstart(); break;
+      case 'c-restart': cstart(true); break;
+      case 'c-reset':
+        if (!P.confirm) P.confirm = true;
+        else { P.confirm = false; const st = dojo.st.custom || {}; for (const w of cpool()) delete st[w]; delete dojo.run.custom; saveDojo(); }
+        break;
       case 'p-next': newWord(); break;
       case 'p-skip': if (!P.g.done) { if (P.set) finish(true); else newWord(); } break;
-      case 'p-undo': { const g = P.g; if (!g.done && g.path.length > 1) { g.path.pop(); typed = ''; if (g.byHint[g.byHint.length - 1] === g.path.length) { g.byHint.pop(); g.hints--; } } break; }
+      case 'p-undo': { const g = P.g; if (!g.done && g.path.length > 1 && !(P.set && P.set.noUndo)) { g.path.pop(); typed = ''; if (g.byHint[g.byHint.length - 1] === g.path.length) { g.byHint.pop(); g.hints--; } } break; }
       case 'p-hint': { const g = P.g; if (!g.done) { g.hints++; g.byHint.push(g.path.length); return pmove(NEXT.get(g.path[g.path.length - 1])); } break; }
       case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
       default: return;
@@ -588,7 +656,7 @@
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     app.innerHTML = P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
-    if (P) {}
+    if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; }
     else if (!S && !reconnecting) {
       if (codeVal) document.getElementById('code').value = codeVal;
       if (keep) { const el = document.getElementById(keep.id); el.value = keep.v; el.focus(); }
@@ -657,11 +725,23 @@
     }
   });
   app.addEventListener('input', e => {
+    if (e.target.id === 'c-min' || e.target.id === 'c-max') {
+      const lo = e.target.id === 'c-min', v = +e.target.value;
+      if (lo) C.min = Math.min(v, C.max); else C.max = Math.max(v, C.min);
+      e.target.value = lo ? C.min : C.max;
+      document.getElementById('c-range').textContent = `${C.min} – ${C.max}`;
+      document.getElementById('c-fill').style.cssText = cfill();
+      document.getElementById('c-total').textContent = cpool().length;
+      return;
+    }
     if (e.target.id !== 'p-q') return;
     P.q = e.target.value = e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase();
     document.getElementById('p-res').innerHTML = solved();
   });
   app.addEventListener('change', e => {
+    if (e.target.dataset.cc) { for (const l of cleaves(CIDX[e.target.dataset.cc])) C.sel[l.id] = e.target.checked; saveDojo(); return render(); }
+    if (e.target.id === 'c-min' || e.target.id === 'c-max') { saveDojo(); return render(); }
+    if (e.target.id === 'c-undo') { C.undo = e.target.checked; saveDojo(); return; }
     if (e.target.id === 'p-rnd') { const n = P.nav[P.nav.length - 1]; dojo.rnd[n.id] = e.target.checked; saveDojo(); return render(); }
     if (e.target.id === 'p-long') { dojo.hideLong = e.target.checked; saveDojo(); return render(); }
     if (e.target.id && e.target.id.startsWith('s-')) send({ t: 'settings', settings: readSettings() });
