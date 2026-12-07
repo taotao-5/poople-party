@@ -88,10 +88,12 @@
       ...Object.entries(d.endgames[g].families).map(([k, f]) => ({ label: g === 'NP' ? `${k} (${f.root})` : k, children: [
         set(`eg.${g}.${k}`, 'Study all ' + f.root, f.all, { long: true }),
         ...Object.keys(f.bigames).map(b => set(`eg.${g}.${k}.${b}`, b, f.bigames[b], { long: true }))] }))] });
-    TREE = { label: 'Practice', children: [
-      { label: 'Free play', free: true },
-      group('drills', 'Drills'), { label: 'Endgames', children: [eg('NP'), eg('P')] },
-      group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true })] };
+    TREE = { label: 'Poople Dojo', children: [
+      { label: 'Puzzle solver', solver: true, desc: 'Find every shortest line for a word' },
+      { label: 'Practice', desc: 'Drills, endgames, decision making and openings', children: [
+        group('drills', 'Drills'), { label: 'Endgames', children: [eg('NP'), eg('P')] },
+        group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true })] },
+      { label: 'Endless', free: true, desc: 'Random words, one after another' }] };
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
   const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
@@ -100,7 +102,7 @@
     for (const w of wordsOf(n)) if (st[w]) c[st[w]]++;
     return c;
   }
-  const leaves = n => (n.words ? 1 : n.free ? 0 : n.children.reduce((a, c) => a + leaves(c), 0));
+  const leaves = n => (n.words ? 1 : !n.children ? 0 : n.children.reduce((a, c) => a + leaves(c), 0));
   const bar = (c, t) => `<span class="pbar">${['g', 'y', 'r'].map(k => (c[k] ? `<i class="${k}" style="width:${(100 * c[k]) / t}%"></i>` : '')).join('')}</span>`;
   const crumbs = () => P.nav.map(n => esc(n.label)).join(' › ');
 
@@ -144,14 +146,17 @@
   function pmenu() {
     const node = P.nav[P.nav.length - 1];
     if (node.words) return psetPage(node);
+    if (node === TREE) return `<div class="center"><div class="title sm">${crumbs()}</div>
+      <div class="boxes">${node.children.map((c, i) => `<button class="mbox" data-i="${i}"><b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
+      <button class="btn" id="p-back">Exit dojo</button></div>`;
     const rows = node.children.map((c, i) => {
       const t = c.words && wordsOf(c).length, k = c.words && tally(c);
       return `<button class="mrow" data-i="${i}"><span class="mlabel">${esc(c.label)}</span>
         <span class="mcount">${c.words ? `${k.g} / ${t}` : c.free ? 'all words' : leaves(c) + ' sets'}</span>${c.words ? bar(k, t) : ''}</button>`;
     }).join('');
     return `<div class="center"><div class="title sm">${crumbs()}</div>
-      <div class="subtitle">${P.nav.length === 1 ? 'Pick what to practice. Progress is saved in this browser.' : 'Green words out of total'}</div>
-      <div class="card">${rows}<button class="btn" id="p-back">${P.nav.length > 1 ? '‹ Back' : 'Exit practice'}</button></div></div>`;
+      <div class="subtitle">${P.nav.length === 2 ? 'Pick what to practice. Progress is saved in this browser.' : 'Green words out of total'}</div>
+      <div class="card">${rows}<button class="btn" id="p-back">‹ Back</button></div></div>`;
   }
   function psetPage(n) {
     const ws = wordsOf(n), k = tally(n), seen = k.g + k.y + k.r, run = dojo.run[n.id];
@@ -184,7 +189,7 @@
     }
     return `<div class="game"><div class="main">
       <div class="heading">${g.start} → POOP</div>
-      <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Free play · ${P.solved} solved`}</div>
+      <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Endless · ${P.solved} solved`}</div>
       <div class="actions three">
         <button class="btn" id="p-undo" ${!g.done && n && !o ? '' : 'disabled'}>${ICON.undo} Undo</button>
         <button class="btn" id="p-hint" ${g.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
@@ -193,7 +198,7 @@
       <div class="msg">${esc(msg)}</div>
       ${hintOn && !g.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
       ${g.done ? `<div class="done">${res}</div><button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
-      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : '‹ Back to practice menu'}</button>
+      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : '‹ Back to dojo'}</button>
     </div></div>`;
   }
   function psummary() {
@@ -205,11 +210,39 @@
         <button class="btn primary" id="p-again">Go again (Enter)</button>
         <button class="btn" id="p-exit">‹ Back to set</button></div></div>`;
   }
-  const practice = () => (P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : pmenu());
+  // Every shortest line from a word to POOP, capped so hub-heavy words stay readable.
+  const SOLVER_MAX = 300;
+  function lines(w) {
+    const n = new Map([[TARGET, 1]]), count = x => { if (!n.has(x)) n.set(x, closer(x).reduce((a, y) => a + count(y), 0)); return n.get(x); };
+    const out = [], walk = (x, pre) => {
+      if (out.length >= SOLVER_MAX) return;
+      if (x === TARGET) return void out.push(pre);
+      for (const y of closer(x).sort()) walk(y, [...pre, y]);
+    };
+    walk(w, [w]);
+    return { total: count(w), out };
+  }
+  function solved() {
+    const w = (P.q || '').toUpperCase();
+    if (w.length < 4) return '<div class="hint">Type a 4-letter word.</div>';
+    if (!WORDS.has(w)) return `<div class="hint">${esc(w)} is not in the word list.</div>`;
+    if (w === TARGET) return '<div class="hint">That is already POOP.</div>';
+    if (!DIST.has(w)) return `<div class="hint">${esc(w)} cannot reach POOP.</div>`;
+    const { total, out } = lines(w), d = DIST.get(w);
+    return `<div class="sfound"><b>${d} word${d === 1 ? '' : 's'}</b> · ${total} shortest line${total === 1 ? '' : 's'}${total > out.length ? ` (showing the first ${out.length})` : ''}</div>
+      <div class="slines">${out.map(l => `<div class="sline">${l.map(x => `<span>${x}</span>`).join('<i>→</i>')}</div>`).join('')}</div>`;
+  }
+  const psolver = () => `<div class="center"><div class="title sm">Puzzle solver</div>
+    <div class="subtitle">Enter a word to see every shortest line to POOP.</div>
+    <input class="input sword" id="p-q" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" value="${esc(P.q || '')}">
+    <div id="p-res">${solved()}</div>
+    <button class="btn" id="p-exit">‹ Back to dojo</button></div>`;
+  const practice = () => (P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : P.view === 'solver' ? psolver() : pmenu());
   function pclick(b) {
     const node = P.nav[P.nav.length - 1];
     if (b.dataset.i != null) {
       const c = node.children[b.dataset.i];
+      if (c.solver) { P.view = 'solver'; P.q = ''; render(); document.getElementById('p-q').focus(); return; }
       if (c.free) { P.set = P.run = null; newWord(); } else P.nav.push(c);
       return render();
     }
@@ -411,7 +444,7 @@
         <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
         <button class="btn" id="join">Join lobby</button></div>`}
         <div class="divider"></div>
-        <button class="btn primary" id="practice">Practice solo</button>
+        <button class="btn primary" id="practice">Poople Dojo</button>
         <div class="error">${esc(error)}</div>
       </div></div>`;
   }
@@ -622,6 +655,11 @@
       case 'next': return send({ t: 'next' });
       case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
     }
+  });
+  app.addEventListener('input', e => {
+    if (e.target.id !== 'p-q') return;
+    P.q = e.target.value = e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase();
+    document.getElementById('p-res').innerHTML = solved();
   });
   app.addEventListener('change', e => {
     if (e.target.id === 'p-rnd') { const n = P.nav[P.nav.length - 1]; dojo.rnd[n.id] = e.target.checked; saveDojo(); return render(); }
