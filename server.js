@@ -427,7 +427,10 @@ const STATIC = require('./pages')({ WORDS, DIST, shortestPath });
 const INDEX = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8');
 const page = p => { const m = { ...PAGES[p], url: SITE + (p === '/' ? '/' : p), body: PAGES[p].body + NAV }; return INDEX.replace(/\{\{(\w+)\}\}/g, (_, k) => m[k]); };
 const HTML = Object.fromEntries(Object.keys(PAGES).map(p => [p, page(p)]));
+// IndexNow ownership key (public by design): lets Bing and others accept URL submissions for this site.
+const INDEXNOW_KEY = '48073a924e0460f2b8332c48920ff994';
 const TEXT = {
+  ['/' + INDEXNOW_KEY + '.txt']: INDEXNOW_KEY,
   '/robots.txt': 'User-agent: *\nAllow: /\nSitemap: ' + SITE + '/sitemap.xml\n',
   '/sitemap.xml': '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...Object.keys(PAGES), ...STATIC.urls].map(p => '<url><loc>' + SITE + p + '</loc></url>').join('') + '</urlset>\n',
 };
@@ -454,6 +457,10 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
+
+// Render's free plan puts an idle service to sleep, and the first request after that waits about a minute.
+// Search engines read that as an unreachable robots.txt and stop crawling, so the server requests itself to stay awake.
+if (process.env.RENDER_EXTERNAL_URL && typeof fetch === 'function') setInterval(() => { fetch(process.env.RENDER_EXTERNAL_URL + '/healthz').catch(() => {}); }, 10 * 60 * 1000).unref();
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 wss.on('connection', ws => {
