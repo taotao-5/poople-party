@@ -192,7 +192,7 @@ button:disabled { opacity: .45; cursor: default; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .done { max-width: 420px; text-align: center; }
 
-.boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: 100%; max-width: 760px; margin: 18px 0; }
+.boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: 100%; max-width: 920px; margin: 18px 0; }
 .mbox { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 150px; padding: 18px 14px; text-align: center; color: var(--text); background: #fff; border: 2px solid var(--brown); border-radius: 14px; }
 .mbox:hover { background: var(--tile); }
 .mbox b { font-size: 20px; color: var(--brown); }
@@ -223,3 +223,24 @@ button:disabled { opacity: .45; cursor: default; }
 .dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; background: var(--brown); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--brown); cursor: pointer; }
 .dual input::-moz-range-thumb { pointer-events: auto; width: 16px; height: 16px; border-radius: 50%; background: var(--brown); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--brown); cursor: pointer; }
 .mrow.flat:hover { background: #fff; }
+/* Poople graph */
+.gpage { padding-top: 28px; }
+.gpage .subtitle { margin-bottom: 14px; }
+.gmain { display: flex; gap: 14px; width: 100%; max-width: 1500px; margin-bottom: 18px; align-items: stretch; }
+.gbox { position: relative; flex: 1; min-width: 0; height: min(74vh, 820px); min-height: 360px; background: #fff; border: 1.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+#g-cv { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#g-tip { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 20px); padding: 6px 10px; font-size: 13px; background: rgba(255,255,255,.94); border: 1.5px solid var(--border); border-radius: 8px; pointer-events: none; }
+.gside { width: 250px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #fff; border: 1.5px solid var(--border); border-radius: 12px; overflow: auto; max-height: min(74vh, 820px); }
+.gside h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.gfield { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.gfield .input { font-size: 14px; padding: 7px 10px; }
+.gfield input[type=range] { accent-color: var(--brown); }
+.gfield b { color: var(--brown); }
+.gck { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.gck input { width: 18px; height: 18px; flex: none; accent-color: var(--brown); }
+.gcount { font-size: 13px; color: var(--muted); }
+.glegend { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; font-size: 12px; }
+.glegend span { display: flex; align-items: center; gap: 6px; }
+.glegend i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+@media (max-width: 800px) { .gmain { flex-direction: column; } .gside { width: 100%; max-height: none; } .gbox { flex: none; height: 62vh; } .boxes { grid-template-columns: 1fr; } }
+@media (min-width: 701px) and (max-width: 800px) { .boxes { grid-template-columns: repeat(2, 1fr); } }

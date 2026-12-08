@@ -43,7 +43,7 @@
   let opt = null, sentSeq = 0, WORDS = null;
   fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); }).catch(() => {});
   // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
-  let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null;
+  let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null, EG = null;
   const CIDX = {}, CUSTOM = { label: 'Custom', custom: true };
   let dojo = { st: {}, run: {}, rnd: {}, hideLong: false };
   const MAXD = 11;
@@ -87,6 +87,7 @@
   }
   // A new category in dojo.json shows up in its menu without code changes.
   function buildTree(d) {
+    EG = d.endgames;
     const set = (id, label, words, x) => ({ id, label, words, ...x });
     const group = (key, label, x) => ({ label, children: Object.keys(d[key]).map(k => set(key + '.' + k, SETNAMES[k] || k.replace(/_/g, ' '), d[key][k], x)) });
     const eg = g => ({ label: g, children: [
@@ -106,7 +107,8 @@
       { label: 'Practice', desc: 'Drills, endgames, decision making and openings', children: [
         group('drills', 'Drills'), { label: 'Endgames', children: [eg('NP'), eg('P')] },
         group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true }), CUSTOM] },
-      { label: 'Endless', free: true, desc: 'Random words, one after another' }] };
+      { label: 'Endless', free: true, desc: 'Random words, one after another' },
+      { label: 'Poople graph', graph: true, desc: 'Every word and how they connect' }] };
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
   const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
@@ -298,11 +300,20 @@
     <input class="input sword" id="p-q" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" value="${esc(P.q || '')}">
     <div id="p-res">${solved()}</div>
     <button class="btn" id="p-exit">‹ Back to dojo</button></div>`;
-  const practice = () => (P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : P.view === 'solver' ? psolver() : pmenu());
+  const pgraph = () => `<div class="center gpage" id="g-root"><div class="title sm">Poople graph</div>
+    <div class="subtitle">Hover a word to light up the words one and two steps away. Scroll to zoom, drag to move.</div>
+    <div class="gmain"><div class="gbox"><canvas id="g-cv"></canvas><div id="g-tip" hidden></div></div><div class="gside" id="g-side"></div></div>
+    <div class="label">Show the shortest lines to POOP</div>
+    <input class="input sword" id="p-q" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" value="${esc(P.q || '')}">
+    <div class="hint" id="g-note"></div>
+    <div id="p-res">${solved()}</div>
+    <button class="btn" id="p-exit">‹ Back to dojo</button></div>`;
+  const practice = () => (P.view === 'graph' ? pgraph() : P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : P.view === 'solver' ? psolver() : pmenu());
   function pclick(b) {
     const node = P.nav[P.nav.length - 1];
     if (b.dataset.i != null) {
       const c = node.children[b.dataset.i];
+      if (c.graph) { P.view = 'graph'; P.q = ''; return render(); }
       if (c.solver) { P.view = 'solver'; P.q = ''; render(); document.getElementById('p-q').focus(); return; }
       if (c.free) { P.set = P.run = null; newWord(); } else P.nav.push(c);
       return render();
@@ -656,7 +667,7 @@
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     app.innerHTML = P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
-    if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; }
+    if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; if (P.view === 'graph') PoopleGraph.mount(document.getElementById('g-root'), { words: WORDS, DIST, closer, endgames: EG, q: P.q }); }
     else if (!S && !reconnecting) {
       if (codeVal) document.getElementById('code').value = codeVal;
       if (keep) { const el = document.getElementById(keep.id); el.value = keep.v; el.focus(); }
@@ -737,6 +748,7 @@
     if (e.target.id !== 'p-q') return;
     P.q = e.target.value = e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase();
     document.getElementById('p-res').innerHTML = solved();
+    if (P.view === 'graph') PoopleGraph.path(P.q);
   });
   app.addEventListener('change', e => {
     if (e.target.dataset.cc) { for (const l of cleaves(CIDX[e.target.dataset.cc])) C.sel[l.id] = e.target.checked; saveDojo(); return render(); }
