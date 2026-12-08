@@ -136,7 +136,7 @@
     }) }));
     (function index(ns) { for (const n of ns) { CIDX[n.id] = n; if (n.kids) index(n.kids); } })(CTREE);
     TREE = { label: 'Poople Dojo', children: [
-      { label: 'Puzzle solver', solver: true, icon: 'search', desc: 'Find every shortest line for a word' },
+      { label: 'Poople solver', solver: true, icon: 'search', desc: 'Find every shortest line for a word' },
       { label: 'Practice', icon: 'target', desc: 'Lessons, drills, openings and endgames', boxes: true, children: [
         { label: 'Lessons', icon: 'book', desc: 'Novice to master', boxes: true, children: Object.keys(d.lessons).map(tier) },
         { label: 'Drills', icon: 'drill', desc: 'Roots, bigames and the words around POOP', children: sets('drills', d.drills) },
@@ -416,11 +416,6 @@
       <div class="slines">${out.map(l => `<div class="sline">${l.map(x => `<span>${x}</span>`).join('<i>→</i>')}</div>`).join('')}</div>
       <a class="slink" href="/solve/${w.toLowerCase()}">Open the page for ${w} ›</a>`;
   }
-  const psolver = () => `<div class="center"><div class="title sm">Puzzle solver</div>
-    <div class="subtitle">Enter a word to see every shortest line to POOP.</div>
-    <input class="input sword" id="p-q" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" value="${esc(P.q || '')}">
-    <div id="p-res">${solved()}</div>
-    <button class="btn" id="p-exit">‹ Back to dojo</button></div>`;
   const pgraph = () => `<div class="center gpage" id="g-root"><div class="title sm">Poople graph</div>
     <div class="subtitle">Hover a word to light up the words one and two steps away. Scroll to zoom, drag to move.</div>
     <div class="gmain"><div class="gbox"><canvas id="g-cv"></canvas><div id="g-tip" hidden></div></div><div class="gside" id="g-side"></div></div>
@@ -429,13 +424,13 @@
     <div class="hint" id="g-note"></div>
     <div id="p-res">${solved()}</div>
     <button class="btn" id="p-exit">‹ Back to dojo</button></div>`;
-  const practice = () => (P.view === 'graph' ? pgraph() : P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : P.view === 'solver' ? psolver() : pmenu());
+  const practice = () => (P.view === 'graph' ? pgraph() : P.view === 'play' ? pplay() : P.view === 'summary' ? psummary() : pmenu());
   function pclick(b) {
     const node = P.nav[P.nav.length - 1];
     if (b.dataset.i != null) {
       const c = node.children[b.dataset.i];
       if (c.graph) { P.view = 'graph'; P.q = ''; return render(); }
-      if (c.solver) { P.view = 'solver'; P.q = ''; render(); document.getElementById('p-q').focus(); return; }
+      if (c.solver) { location.href = '/solve'; return; }
       if (c.free) { P.set = P.run = null; newWord(); } else P.nav.push(c);
       return render();
     }
@@ -662,11 +657,11 @@
     if (ROUTE === 'lb') return leaderboards();
     if (ROUTE === 'dojo') return '<div class="center"><div class="title sm">Poople Dojo</div><div class="subtitle">Loading practice sets…</div></div>';
     if (ROUTE === 'home') return `<div class="center">${head}
-      <div class="boxes three"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a>
+      <div class="boxes three"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, Poople solver and the Poople graph</span></a>
       <a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
       <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
       <a class="btn lbbtn" href="/leaderboards">${ICON.trophy} Leaderboards</a>
-      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
+      <div class="pnav"><a href="/how-to-play">How to play</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
         <label class="label" for="name">Display Name</label>
