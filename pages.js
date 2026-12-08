@@ -95,7 +95,7 @@ ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].
 <li><b>Golf:</b> your word count is added to your score each round. The lowest total wins.</li>
 <li><b>Fastest → Shortest:</b> the first to POOP wins, unless someone finishes with a shorter path in the bonus time.</li></ul>
 <h2>Playing alone</h2>
-<p>The <a href="/daily">daily Poople</a> gives everyone the same word each day. The <a href="/dojo">Poople Dojo</a> has lessons from novice to master, drills, openings and endgames, Unlimited mode (every word once, no repeats), leaderboards, and a graph of every valid word. The <a href="/solve">Poople solver</a> shows the shortest lines for any word.</p>
+<p>The <a href="/daily">daily Poople</a> gives everyone the same word each day. The <a href="/dojo">Poople Dojo</a> has lessons from novice to master, drills, openings and endgames, and a graph of every valid word. <a href="/unlimited">Unlimited</a> gives you every word once with no repeats, and the <a href="/leaderboards">leaderboards</a> rank the top players. The <a href="/solve">Poople solver</a> shows the shortest lines for any word.</p>
 <h2>Tips</h2>
 <ul><li>Only 11 words are one step from POOP: ${nb(TARGET).sort().map(link).join(', ')}. Every solution ends through one of them.</li>
 <li>Aim for a word with a double O in the middle, or one starting with P, as early as you can.</li>

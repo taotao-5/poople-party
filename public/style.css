@@ -253,6 +253,11 @@ a.btn { text-align: center; }
 @media (max-width: 800px) { .gmain { flex-direction: column; } .gside { width: 100%; max-height: none; } .gbox { flex: none; height: 62vh; } .boxes { grid-template-columns: 1fr; } }
 @media (min-width: 701px) and (max-width: 800px) { .boxes { grid-template-columns: repeat(2, 1fr); } }
 .boxes.three { grid-template-columns: repeat(3, 1fr); max-width: 760px; }
+@media (max-width: 800px) { .boxes.three { grid-template-columns: 1fr; } }
+@media (min-width: 701px) and (max-width: 800px) { .boxes.three { grid-template-columns: repeat(3, 1fr); } }
+.boxes.home { display: flex; flex-wrap: wrap; justify-content: center; max-width: 760px; }
+.boxes.home .mbox { flex: 0 0 calc((100% - 28px) / 3); min-height: 154px; }
+@media (max-width: 700px) { .boxes.home .mbox { flex-basis: 100%; min-height: 96px; } }
 .slink { margin: 10px 0; font-weight: 700; color: var(--brown); }
 .pnav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 8px 0 18px; font-size: 14px; font-weight: 700; }
 .pnav a, .page a { color: var(--brown); }
@@ -324,6 +329,7 @@ body.noacct #acct { display: none; }
 .atoast .btn { padding: 6px 12px; font-size: 14px; }
 .privlink { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: #8a8a90; text-decoration: none; }
 .privlink:hover { text-decoration: underline; }
+@media (max-width: 700px) { .privlink { position: static; display: block; margin: 14px 0 6px; } }
 .modal.epop { max-width: 460px; padding: 6px 10px 10px; }
 .modal.epop .game { min-height: 0; }
 .modal.epop .main { padding: 14px 4px 10px; }

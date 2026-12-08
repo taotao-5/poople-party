@@ -33,7 +33,7 @@
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
   // One page serves three routes: / (menu), /play (lobbies) and /dojo. Old invite links (/?code=XXXX) open /play.
-  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/daily' ? 'daily' : location.pathname.replace(/\/+$/, '') === '/leaderboards' ? 'lb' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
+  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/daily' ? 'daily' : location.pathname.replace(/\/+$/, '') === '/leaderboards' ? 'lb' : location.pathname.replace(/\/+$/, '') === '/unlimited' ? 'unl' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
   let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false, confirmLeave = false, leaveTimer = 0;
   const leaveBtn = () => `<button class="btn leave-btn ${confirmLeave ? 'danger' : ''}" id="leavegame">${confirmLeave ? 'Tap again to leave' : 'Leave game'}</button>`;
   const inviteLink = () => location.origin + '/play?code=' + S.code;
@@ -142,11 +142,15 @@
         { label: 'Drills', icon: 'drill', desc: 'Roots, bigames and the words around POOP', children: sets('drills', d.drills) },
         { label: 'Openings', icon: 'door', desc: 'Get out of a hard start', children: sets('openings', d.openings, { opening: true }) },
         { label: 'Endgames', icon: 'flag', desc: 'NP families and P subfamilies', children: [eg('NP'), eg('P')] }, CUSTOM] },
-      { label: 'Unlimited', free: true, icon: 'loop', desc: 'Every word once, no repeats' },
       { label: 'Poople graph', graph: true, icon: 'nodes', desc: 'Every word and how they connect' }], boxes: true };
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).then(openDojo).catch(() => {});
-  function openDojo() { if (ROUTE === 'dojo' && !P && STARTS.length && TREE) { P = { nav: [TREE], view: 'menu', solved: 0 }; render(); } }
+  function openDojo() {
+    if ((ROUTE !== 'dojo' && ROUTE !== 'unl') || P || !STARTS.length || !TREE) return;
+    P = { nav: [TREE], view: 'menu', solved: 0 };
+    if (ROUTE === 'unl') { P.home = true; P.set = P.run = null; newWord(); }
+    render();
+  }
   // Daily Poople: one start word per US Central day, the same for everyone. Result and streak are kept in this browser.
   const DAY0 = Date.UTC(2026, 11, 8);
   let D = null, dstore = {};
@@ -281,7 +285,7 @@
     if (node.words) return psetPage(node);
     if (node.custom) return pcustom();
     if (node.boxes) return `<div class="center"><div class="title sm">${crumbs()}</div>
-      <div class="boxes">${node.children.map((c, i) => `<button class="mbox${c.wide ? ' wide' : ''}" data-i="${i}">${ICON[c.icon]}<b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
+      <div class="boxes${node.children.filter(c => !c.wide).length === 3 ? ' three' : ''}">${node.children.map((c, i) => `<button class="mbox${c.wide ? ' wide' : ''}" data-i="${i}">${ICON[c.icon]}<b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
       ${xpLine()}<button class="btn" id="p-back">${node === TREE ? 'Exit dojo' : '‹ Back'}</button></div>`;
     const rows = node.children.map((c, i) => {
       const t = c.words && wordsOf(c).length, k = c.words && tally(c);
@@ -375,7 +379,7 @@
       <div class="msg">${esc(msg)}</div>
       ${hintOn && !g.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
       ${g.done ? `<div class="done">${res}</div><button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
-      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : P.lobby ? '‹ Back to lobby' : '‹ Back to dojo'}</button>
+      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : P.lobby ? '‹ Back to lobby' : P.home ? '‹ Home' : '‹ Back to dojo'}</button>
     </div></div>`;
   }
   function psummary() {
@@ -438,7 +442,7 @@
     if (b.id !== 'p-reset' && b.id !== 'c-reset') P.confirm = false;
     switch (b.id) {
       case 'p-back': if (P.nav.length > 1) P.nav.pop(); else { location.href = '/'; return; } break;
-      case 'p-exit': P.view = 'menu'; typed = ''; msg = ''; break;
+      case 'p-exit': if (P.home) { location.href = '/'; return; } P.view = 'menu'; typed = ''; msg = ''; break;
       case 'p-start': startRun(node, 'all'); break;
       case 'p-restart': startRun(node, 'all', true); break;
       case 'p-missed': startRun(node, 'r'); break;
@@ -655,12 +659,14 @@
       <div class="subtitle">Change one letter at a time to reach POOP. Race your friends.</div>`;
     if (ROUTE === 'daily') return '<div class="center"><div class="title sm">Daily Poople</div><div class="subtitle">Loading today\'s word…</div></div>';
     if (ROUTE === 'lb') return leaderboards();
+    if (ROUTE === 'unl') return '<div class="center"><div class="title sm">Unlimited</div><div class="subtitle">Loading words…</div></div>';
     if (ROUTE === 'dojo') return '<div class="center"><div class="title sm">Poople Dojo</div><div class="subtitle">Loading practice sets…</div></div>';
     if (ROUTE === 'home') return `<div class="center">${head}
-      <div class="boxes three"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, Poople solver and the Poople graph</span></a>
+      <div class="boxes home"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, Poople solver and the Poople graph</span></a>
       <a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
-      <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
-      <a class="btn lbbtn" href="/leaderboards">${ICON.trophy} Leaderboards</a>
+      <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a>
+      <a class="mbox" href="/unlimited">${ICON.loop}<b>Unlimited</b><span>Every word once, no repeats</span></a>
+      <a class="mbox" href="/leaderboards">${ICON.trophy}<b>Leaderboards</b><span>Dojo XP, Unlimited and Party score</span></a></div>
       <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
