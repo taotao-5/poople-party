@@ -270,3 +270,23 @@ a.btn { text-align: center; }
 .pwords a { padding: 5px 10px; background: #fff; border: 1.5px solid var(--border); border-radius: 8px; font-weight: 700; }
 .pwords a i { font-style: normal; font-weight: 600; color: var(--muted); margin-left: 6px; font-size: 12px; }
 .pwords.plain a { padding: 2px 6px; border: 0; background: none; font-weight: 600; font-size: 14px; }
+
+.playwrap { display: flex; align-items: flex-start; justify-content: center; gap: 28px; width: 100%; max-width: 820px; }
+.playwrap .card { flex: none; }
+.pub { flex: 1; min-width: 0; max-width: 400px; max-height: 70vh; overflow-y: auto; padding: 14px; border: 1.5px solid var(--border); border-radius: 12px; background: #fff; }
+.pub h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+.pempty { font-size: 14px; color: var(--muted); }
+.pgroup { font-size: 13px; font-weight: 700; color: var(--muted); margin: 12px 0 6px; }
+.pgroup:first-child { margin-top: 0; }
+.prow { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-bottom: 8px; padding: 10px 12px; text-align: left; font: inherit; color: var(--text); background: #fff; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; }
+.prow:hover:not(:disabled) { border-color: var(--brown); background: var(--tile); }
+.prow.full { cursor: not-allowed; color: var(--muted); background: repeating-linear-gradient(135deg, #f4f4f5, #f4f4f5 8px, #ececee 8px, #ececee 16px); border-style: dashed; }
+.ptop, .pbot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ptop b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcode { flex: none; font-weight: 800; letter-spacing: 2px; font-size: 13px; }
+.pmeta, .pcount { font-size: 13px; color: var(--muted); }
+.pill.fullpill { background: #b3261e; color: #fff; }
+.lname { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 17px; }
+.kick { flex: none; padding: 3px 9px; font-size: 12px; color: #b3261e; background: #fff; border: 1.5px solid var(--border); border-radius: 8px; cursor: pointer; }
+.kick:hover { border-color: #b3261e; }
+@media (max-width: 760px) { .playwrap { flex-direction: column; align-items: center; } .pub { width: 100%; max-width: 380px; flex: none; max-height: none; } }

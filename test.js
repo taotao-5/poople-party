@@ -188,6 +188,33 @@ const close = cs => cs.forEach(c => c.ws.close());
   await sleep(100); assert.ok(gone.error);
   cs[0].send({ t: 'leave' });
 
+  // public lobbies and kicking
+  {
+    const list = async () => (await fetch(`http://localhost:${PORT}/api/lobbies`)).json();
+    const h = await client(); h.send({ t: 'create', name: 'Hosty', bid: 'hosthost1' }); await h.until(s => s.code);
+    assert.strictEqual(h.s.settings.public, false);
+    assert.ok(!(await list()).some(l => l.code === h.s.code));
+    h.send({ t: 'settings', settings: { ...h.s.settings, public: true, playerLimit: 2 } }); await h.until(s => s.settings.public);
+    let row = (await list()).find(l => l.code === h.s.code);
+    assert.deepStrictEqual([row.name, row.host, row.players, row.limit, row.inGame], ["Hosty's lobby", 'Hosty', 1, 2, false]);
+    h.send({ t: 'settings', settings: { ...h.s.settings, name: '  Cool   room that is far too long to fit ' } }); await h.until(s => s.settings.name);
+    assert.strictEqual(h.s.settings.name, 'Cool room that is far to');
+    const g = await client(); g.send({ t: 'join', name: 'Guest', code: h.s.code, bid: 'guestguest' }); await g.until(s => s.code);
+    g.send({ t: 'kick', id: h.s.you }); await sleep(50); assert.strictEqual(h.s.players.length, 2); // only the host can kick
+    h.send({ t: 'kick', id: g.s.you }); await h.until(s => s.players.length === 1);
+    await sleep(50); assert.strictEqual(g.error, 'The host removed you from the lobby');
+    assert.ok(h.chat.some(m => m.sys && m.text === 'Guest was removed by the host'));
+    const g2 = await client(); g2.send({ t: 'join', name: 'Guest', code: h.s.code, bid: 'guestguest' });
+    await sleep(80); assert.strictEqual(g2.error, 'The host removed you from this lobby'); assert.strictEqual(h.s.players.length, 1);
+    const o = await client(); o.send({ t: 'join', name: 'Other', code: h.s.code, bid: 'otherother' }); await o.until(s => s.code);
+    h.send({ t: 'start' }); await h.until(s => s.state === 'playing');
+    h.send({ t: 'settings', settings: { ...h.s.settings, public: false } }); await sleep(50);
+    row = (await list()).find(l => l.code === h.s.code);
+    assert.ok(row && row.inGame && row.players === 2 && row.name === 'Cool room that is far to');
+    o.send({ t: 'leave' }); h.send({ t: 'leave' }); await sleep(50);
+    assert.ok(!(await list()).some(l => l.code === row.code));
+  }
+
   console.log('ALL TESTS PASSED');
   srv.kill(); process.exit(0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });

@@ -46,7 +46,7 @@ function oneLetterApart(a, b) {
   return d === 1;
 }
 
-const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true };
+const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, public: false, name: '' };
 const MODES = ['fastest', 'ranked', 'shortest', 'golf', 'fts'];
 const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
 
@@ -69,8 +69,20 @@ function cleanName(name, lobby) {
   return n;
 }
 const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, over: 0, time: 0, best: null });
+const cleanBid = b => (typeof b === 'string' && /^[a-z0-9]{8,32}$/.test(b) ? b : null);
+// Public lobbies shown in the browser on the Play page.
+function publicLobbies() {
+  const out = [];
+  for (const l of lobbies.values()) {
+    if (!l.settings.public) continue;
+    const host = l.players.find(p => p.id === l.hostId) || l.players[0];
+    const s = l.settings;
+    out.push({ code: l.code, name: s.name || `${host.name}'s lobby`, host: host.name, players: l.players.length, limit: s.playerLimit, mode: s.mode, inGame: l.state !== 'lobby', round: l.round, rounds: s.rounds, target: s.target });
+  }
+  return out.sort((a, b) => (a.players >= a.limit) - (b.players >= b.limit) || b.players - a.players).slice(0, 100);
+}
 function newPlayer(ws, name, lobby) {
-  return { id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
+  return { bid: cleanBid(ws.bid), id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
@@ -215,14 +227,14 @@ function attach(ws, l, p) {
   ws.lobby = l; ws.player = p;
   send(ws, { t: 'session', code: l.code, token: p.token });
 }
-function removePlayer(l, p) {
+function removePlayer(l, p, why) {
   if (!l.players.includes(p)) return;
   clearTimeout(p.dropTimer);
   if (p.ws) { p.ws.lobby = p.ws.player = null; p.ws = null; }
   l.players = l.players.filter(q => q !== p);
   if (!l.players.length) { clearTimeout(l.timer); lobbies.delete(l.code); return; }
   if (l.hostId === p.id) l.hostId = (l.players.find(q => !q.offline) || l.players[0]).id;
-  chat(l, { sys: true, text: `${p.name} left` });
+  chat(l, { sys: true, text: `${p.name} ${why || 'left'}` });
   if (l.state !== 'lobby' && !l.gameOver && l.players.length === 1) return walkover(l);
   if (l.first && l.first.id === p.id && l.state === 'playing') return endRound(l);
   if (l.state === 'playing') checkRoundEnd(l); else broadcast(l);
@@ -240,7 +252,8 @@ function dropPlayer(ws) {
 const handlers = {
   create(ws, m) {
     if (ws.lobby) return;
-    const l = { code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
+    ws.bid = m.bid;
+    const l = { banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
     const p = newPlayer(ws, m.name, l);
     l.players.push(p); l.hostId = p.id;
     lobbies.set(l.code, l);
@@ -251,6 +264,8 @@ const handlers = {
     if (ws.lobby) return;
     const l = lobbies.get(String(m.code || '').toUpperCase().trim());
     if (!l) return send(ws, { t: 'error', msg: 'Lobby not found' });
+    ws.bid = m.bid;
+    if (l.banned.has(cleanBid(m.bid))) return send(ws, { t: 'error', msg: 'The host removed you from this lobby' });
     if (l.players.length >= l.settings.playerLimit) return send(ws, { t: 'error', msg: 'Lobby is full' });
     const p = newPlayer(ws, m.name, l);
     if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
@@ -295,8 +310,19 @@ const handlers = {
       target: mode === 'ranked' ? clamp(s.target, 0, 200, cur.target) : clamp(s.target, 1, 100, Math.min(100, Math.max(1, cur.target))),
       rounds: clamp(s.rounds, 1, 100, cur.rounds),
       undo: !!s.undo,
+      public: s.public === undefined ? cur.public : !!s.public,
+      name: s.name === undefined ? cur.name : String(s.name).replace(/\s+/g, ' ').trim().slice(0, 24),
     };
     broadcast(l);
+  },
+  kick(ws, m) {
+    const l = ws.lobby;
+    if (l.hostId !== ws.player.id) return;
+    const p = l.players.find(q => q.id === m.id);
+    if (!p || p === ws.player) return;
+    if (p.bid) l.banned.add(p.bid);
+    send(p.ws, { t: 'error', msg: 'The host removed you from the lobby' });
+    removePlayer(l, p, 'was removed by the host');
   },
   start(ws) { const l = ws.lobby; if (l.hostId === ws.player.id && l.state === 'lobby') startRound(l); },
   next(ws) {
@@ -381,6 +407,7 @@ const server = http.createServer((req, res) => {
   if (sp && sp.redirect) { res.writeHead(301, { Location: sp.redirect }); return res.end(); }
   if (sp) { res.writeHead(sp.status, { 'Content-Type': MIME['.html'], 'Cache-Control': 'max-age=3600' }); return res.end(sp.html); }
   if (TEXT[p]) { res.writeHead(200, { 'Content-Type': p.endsWith('.xml') ? 'application/xml' : 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(TEXT[p]); }
+  if (url === '/api/lobbies') { res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(publicLobbies())); }
   if (url === '/words.txt') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(WORD_LIST); }
   const file = path.join(PUBLIC, path.normalize(url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }

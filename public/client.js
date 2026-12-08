@@ -593,7 +593,7 @@
     const row = p => `<div class="srow ${p.id === S.you ? 'me' : ''} ${p.waiting ? 'waiting' : ''}">
       <div class="score">${p.waiting ? '–' : p.score}</div>
       <div class="sinfo"><div class="sname">${esc(p.name)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
-      <div class="sstat">${statusText(p)}</div></div></div>`;
+      <div class="sstat">${statusText(p)}</div></div>${kickBtn(p)}</div>`;
     return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}${leaveBtn()}</div>`;
   }
   function goalText() {
@@ -614,7 +614,7 @@
       <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
       <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div></div>`;
     return `<div class="center">${head}
-      <div class="card">
+      <div class="playwrap"><div class="card">
         <label class="label" for="name">Username</label>
         <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(name)}">
         ${linkCode ? `<div class="invite">You've been invited to lobby <b>${linkCode}</b></div><button class="btn primary" id="join">Join lobby ${linkCode}</button><input type="hidden" id="code" value="${linkCode}"><button class="btn" id="nolink">Create my own lobby instead</button>` : `<button class="btn primary" id="create">Create lobby</button>
@@ -624,8 +624,29 @@
         <button class="btn" id="join">Join lobby</button></div>`}
         <div class="error">${esc(error)}</div>
         <a class="btn" href="/">‹ Home</a>
-      </div></div>`;
+      </div><div class="pub"><h3>Public lobbies</h3><div id="pub">${pubList()}</div></div></div></div>`;
   }
+  function pubList() {
+    if (!pubs) return '<div class="pempty">Loading…</div>';
+    if (!pubs.length) return '<div class="pempty">No public lobbies right now. Create one and set it to Public in the lobby settings.</div>';
+    const row = l => {
+      const full = l.players >= l.limit;
+      return `<button class="prow ${full ? 'full' : ''}" data-join="${esc(l.code)}" ${full ? 'disabled' : ''}>
+        <span class="ptop"><b>${esc(l.name)}</b><span class="pcode">${esc(l.code)}</span></span>
+        <span class="pmeta">Host: ${esc(l.host)} · ${esc((MODES[l.mode] || [l.mode])[0])}${l.inGame ? ' · ' + (l.mode === 'golf' ? `round ${l.round} of ${l.rounds}` : `round ${l.round}, first to ${l.target}`) : ''}</span>
+        <span class="pbot"><span class="pcount">${l.players} / ${l.limit} players</span><span class="pill ${full ? 'fullpill' : 'on'}">${full ? 'Full' : l.inGame ? 'Spectate, play next round' : 'Join'}</span></span></button>`;
+    };
+    const group = (title, a) => a.length ? `<div class="pgroup">${title} (${a.length})</div>${a.map(row).join('')}` : '';
+    return group('Waiting to start', pubs.filter(l => !l.inGame)) + group('Game in progress', pubs.filter(l => l.inGame));
+  }
+  let pubs = null;
+  async function pollPubs() {
+    if (ROUTE !== 'play' || S || reconnecting || document.hidden) return;
+    try { pubs = await (await fetch('/api/lobbies')).json(); } catch { return; }
+    const el = document.getElementById('pub');
+    if (el) el.innerHTML = pubList();
+  }
+  setInterval(pollPubs, 4000); pollPubs();
   function summary() {
     const s = S.settings, m = s.mode;
     const parts = [MODES[m][0]];
@@ -641,8 +662,9 @@
       <div class="code-box"><div class="hint">Lobby code — share it to invite players</div>
       <div class="code" id="copy" title="Click to copy">${S.code}</div>
       <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button></div>
+      <div class="lname"><b>${esc(S.settings.name || `${(S.players.find(q => q.id === S.hostId) || p).name}'s lobby`)}</b><span class="pill ${S.settings.public ? 'on' : ''}">${S.settings.public ? 'Public' : 'Private'}</span></div>
       <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
-        <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span></div>`).join('')}</div>
+        <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span>${kickBtn(q)}</div>`).join('')}</div>
       <div class="summary">${esc(summary())}</div>
       <div class="row" style="margin-top:22px">
         <button class="btn" id="ready">${p.ready ? 'Unready' : 'Ready'}</button>
@@ -653,11 +675,15 @@
       ${settingsOpen && isHost() ? settingsModal() : ''}
     </div>`;
   }
+  const kickBtn = q => (isHost() && q.id !== S.you ? `<button class="kick" data-kick="${q.id}" data-name="${esc(q.name)}" title="Remove ${esc(q.name)} from the lobby">Remove</button>` : '');
   function settingsModal() {
     const s = S.settings, m = s.mode;
     const num = (id, label, v, lo, hi) => `<label class="field">${label}<input class="input" type="number" id="s-${id}" min="${lo}" max="${hi}" value="${v}"></label>`;
     return `<div class="overlay" id="ov"><div class="modal">
       <h2>Lobby settings</h2>
+      <label class="field">Public lobby<input type="checkbox" id="s-public" ${s.public ? 'checked' : ''}></label>
+      <div class="modedesc">${s.public ? 'Listed on the Play page; anyone can join.' : 'Only people with the code or invite link can join.'}</div>
+      <label class="field">Lobby name<input class="input" id="s-name" maxlength="24" placeholder="${esc(me().name)}'s lobby" value="${esc(s.name || '')}"></label>
       ${num('playerLimit', 'Player limit', s.playerLimit, 1, 8)}
       <label class="field">Scoring system<select class="input" id="s-mode">${Object.keys(MODES).map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${MODES[k][0]}</option>`).join('')}</select></label>
       <div class="modedesc">${MODES[m][1]}</div>
@@ -785,17 +811,19 @@
     const g = id => document.getElementById('s-' + id);
     const s = { ...S.settings };
     for (const k of ['playerLimit', 'timeLimit', 'bonusTime', 'rounds', 'target']) if (g(k) && g(k).value !== '') s[k] = Number(g(k).value);
-    s.mode = g('mode').value; s.undo = g('undo').checked;
+    s.mode = g('mode').value; s.undo = g('undo').checked; s.public = g('public').checked; s.name = g('name').value;
     return s;
   }
-  function enter(kind) {
+  let bid = localStorage.getItem('poople-bid');
+  if (!bid) { bid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('poople-bid', bid); }
+  function enter(kind, pick) {
     name = document.getElementById('name').value.trim();
-    const code = document.getElementById('code').value.trim().toUpperCase();
+    const code = pick || document.getElementById('code').value.trim().toUpperCase();
     if (!name) { error = 'Enter a username first'; return render(); }
     if (kind === 'join' && code.length !== 4) { error = 'Enter a 4-letter lobby code'; return render(); }
     localStorage.setItem('poople-name', name);
     error = '';
-    connect(kind === 'join' ? { t: 'join', name, code } : { t: 'create', name });
+    connect(kind === 'join' ? { t: 'join', name, code, bid } : { t: 'create', name, bid });
   }
 
   app.addEventListener('click', e => {
@@ -804,6 +832,8 @@
     if (D) return dclick(b);
     if (P) return pclick(b);
     if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; spec = false; render(); } return; }
+    if (b.dataset.join) return enter('join', b.dataset.join);
+    if (b.dataset.kick) { if (confirm(`Remove ${b.dataset.name} from the lobby? They won't be able to rejoin.`)) send({ t: 'kick', id: b.dataset.kick }); return; }
     switch (b.id) {
       case 'create': return enter('create');
       case 'join': return enter('join');
