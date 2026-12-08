@@ -1,0 +1,26 @@
+{
+  "name": "PoopleParty",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Poople": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "PoopleServer": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "PoopleClient": { "$path": "src/client" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "TextChatService": {
+      "$properties": { "ChatVersion": "TextChatService" }
+    },
+    "Lighting": {
+      "$properties": { "Brightness": 0 }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+# Words left out of the Roblox word list (one per line). The website keeps them.
+# Edit this list, then run: node tools/build-roblox.js
+ANAL
+ANUS
+ARSE
+BOOB
+CLIT
+COCK
+CRAP
+DAMN
+DICK
+HELL
+HOES
+HOMO
+JIZZ
+KILL
+METH
+NAZI
+NUDE
+PISS
+PORN
+SEXY
+SHIT
+TITS
+WANK
+WEED
