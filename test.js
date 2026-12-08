@@ -248,12 +248,15 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends.map(f => f.name), ['Alicia']);
     // signed-in players in a game: verified name, stats, friend's lobby, kick follows the account
     const a = await client(), b = await client();
-    a.send({ t: 'create', name: 'whatever', auth: 'test:u1', bid: 'aaaaaaaa1' }); await a.until(s => s.code);
-    assert.deepStrictEqual([a.me().name, a.me().acct], ['Alicia', true]);
+    a.send({ t: 'create', name: ' ', auth: 'test:u1', bid: 'aaaaaaaa1' }); await a.until(s => s.code);
+    assert.deepStrictEqual([a.me().name, a.me().acct, a.me().user], ['Alicia', true, undefined]);
     assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends[0].lobby, { private: true });
     a.send({ t: 'settings', settings: { ...a.s.settings, public: true, target: 1 } }); await a.until(s => s.settings.public);
     assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends[0].lobby, { code: a.s.code, full: false });
-    b.send({ t: 'join', name: 'x', code: a.s.code, auth: 'test:u2', bid: 'bbbbbbbb1' }); await b.until(s => s.code);
+    // Signed-in display names: free to choose, filtered, numbered apart from other signed-in players, username shown alongside.
+    const rude = await client(); rude.send({ t: 'join', name: 'sh1t', code: a.s.code, auth: 'test:u2' }); await sleep(80); assert.strictEqual(rude.error, 'That name is not allowed');
+    b.send({ t: 'join', name: 'alicia', code: a.s.code, auth: 'test:u2', bid: 'bbbbbbbb1' }); await b.until(s => s.code);
+    { const q = b.me(); assert.deepStrictEqual([q.name, q.acct, typeof q.user], ['alicia 2', true, 'string']); assert.notStrictEqual(q.user, q.name); }
     const dup = await client(); dup.send({ t: 'join', name: 'x', code: a.s.code, auth: 'test:u2' }); await sleep(80); assert.strictEqual(dup.error, 'Your account is already in this lobby');
     const guest = await client(); guest.send({ t: 'join', name: 'Alicia', code: a.s.code, auth: 'garbage' }); await guest.until(s => s.code);
     assert.deepStrictEqual([guest.me().name, guest.me().acct], ['Alicia', false]);

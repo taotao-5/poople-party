@@ -71,12 +71,12 @@ function makeCode() {
   do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); } while (lobbies.has(c));
   return c;
 }
-// Account names are unique across the site, so only guests are renamed, and only against other guests:
-// a guest and a signed-in player may share a name (the account badge tells them apart).
+// Display names are numbered apart within each kind: guests against guests, signed-in players against signed-in players.
+// A guest and a signed-in player may share one (the account badge tells them apart).
 function cleanName(name, lobby, acct) {
   let n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
-  if (lobby && !acct) {
-    const taken = new Set(lobby.players.filter(p => !p.uid).map(p => p.name.toLowerCase()));
+  if (lobby) {
+    const taken = new Set(lobby.players.filter(p => !p.uid === !acct).map(p => p.name.toLowerCase()));
     let base = n, i = 2;
     while (taken.has(n.toLowerCase())) n = `${base.slice(0, 13)} ${i++}`;
   }
@@ -96,7 +96,7 @@ function publicLobbies() {
   return out.sort((a, b) => (a.players >= a.limit) - (b.players >= b.limit) || b.players - a.players).slice(0, 100);
 }
 function newPlayer(ws, name, lobby) {
-  return { bid: cleanBid(ws.bid), uid: ws.uid || null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby, !!ws.uid), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
+  return { bid: cleanBid(ws.bid), uid: ws.uid || null, uname: ws.uid ? ws.uname : null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby, !!ws.uid), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
@@ -112,7 +112,7 @@ function view(l, me) {
     endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, walkover: !!l.walkover, winners: l.winners,
     shortest: reveal ? l.shortest : null,
     players: l.players.map(p => ({
-      id: p.id, name: p.name, acct: !!p.uid, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
+      id: p.id, name: p.name, acct: !!p.uid, user: p.uid && p.uname !== p.name ? p.uname : undefined, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
       path: reveal || spectating || p.id === me.id ? p.path : null,
       roundPoints: reveal ? p.roundPoints : null,
@@ -268,7 +268,7 @@ function dropPlayer(ws) {
 const handlers = {
   create(ws, m) {
     if (ws.lobby) return;
-    const bad = !ws.uid && nameProblem(m.name);
+    const bad = m.name !== ws.uname && nameProblem(m.name);
     if (bad) return send(ws, { t: 'error', msg: bad });
     ws.bid = m.bid;
     const l = { banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
@@ -286,7 +286,7 @@ const handlers = {
     if (l.banned.has(cleanBid(m.bid)) || (ws.uid && l.banned.has('u:' + ws.uid))) return send(ws, { t: 'error', msg: 'The host removed you from this lobby' });
     if (l.players.length >= l.settings.playerLimit) return send(ws, { t: 'error', msg: 'Lobby is full' });
     if (ws.uid && l.players.some(q => q.uid === ws.uid)) return send(ws, { t: 'error', msg: 'Your account is already in this lobby' });
-    const bad = !ws.uid && nameProblem(m.name);
+    const bad = m.name !== ws.uname && nameProblem(m.name);
     if (bad) return send(ws, { t: 'error', msg: bad });
     const p = newPlayer(ws, m.name, l);
     if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
@@ -493,12 +493,12 @@ wss.on('connection', ws => {
     if (!ws.lobby && m.t !== 'create' && m.t !== 'join' && m.t !== 'resume') return;
     const run = () => { try { h(ws, m); } catch (e) { console.error(e); } };
     if ((m.t !== 'create' && m.t !== 'join') || !m.auth) return run();
-    // Signed-in players: check the sign-in and use the account's username.
+    // Signed-in players: check the sign-in. The display name is theirs to choose and defaults to the account's username.
     if (ws.pending) return;
     ws.pending = true;
     (async () => {
       const uid = await ACC.uidOf(m.auth), name = uid && await ACC.nameOf(uid);
-      if (name) { ws.uid = uid; m.name = name; }
+      if (name) { ws.uid = uid; ws.uname = name; if (typeof m.name !== 'string' || !m.name.trim()) m.name = name; }
     })().catch(e => console.error(e)).then(() => { ws.pending = false; if (ws.readyState === 1 && !ws.lobby) run(); });
   });
   ws.on('close', () => {

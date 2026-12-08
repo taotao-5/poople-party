@@ -592,7 +592,7 @@
     const [act, wait] = sorted();
     const row = p => `<div class="srow ${p.id === S.you ? 'me' : ''} ${p.waiting ? 'waiting' : ''}">
       <div class="score">${p.waiting ? '–' : p.score}</div>
-      <div class="sinfo"><div class="sname">${esc(p.name)}${p.acct ? VERIFIED : ''}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="sinfo"><div class="sname">${esc(p.name)}${who(p)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
       <div class="sstat">${statusText(p)}</div></div>${kickBtn(p)}</div>`;
     return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}${leaveBtn()}</div>`;
   }
@@ -616,7 +616,7 @@
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
         <label class="label" for="name">Display Name</label>
-        <input class="input" id="name" maxlength="16" placeholder="Enter a display name" value="${esc(PA.name() || name)}" ${PA.name() ? 'disabled title="Signed in. Change your username from the account button."' : ''}>
+        <input class="input" id="name" maxlength="16" placeholder="Enter a display name" value="${esc(PA.name() ? dname() : name)}">
         ${linkCode ? `<div class="invite">You've been invited to lobby <b>${linkCode}</b></div><button class="btn primary" id="join">Join lobby ${linkCode}</button><input type="hidden" id="code" value="${linkCode}"><button class="btn" id="nolink">Create my own lobby instead</button>` : `<button class="btn primary" id="create">Create lobby</button>
         <div class="divider"></div>
         <label class="label" for="code">Join a lobby</label>
@@ -663,7 +663,7 @@
       <div class="code" id="copy" title="Click to copy">${S.code}</div>
       <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button>${PA.canInvite() ? '<button class="btn" id="invfriends">Invite friends</button>' : ''}</div>
       <div class="lname"><b>${esc(S.settings.name || `${(S.players.find(q => q.id === S.hostId) || p).name}'s lobby`)}</b><span class="pill ${S.settings.public ? 'on' : ''}">${S.settings.public ? 'Public' : 'Private'}</span></div>
-      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.acct ? VERIFIED : ''}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${who(q)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span>${kickBtn(q)}</div>`).join('')}</div>
       <div class="summary">${esc(summary())}</div>
       <div class="row" style="margin-top:22px">
@@ -765,7 +765,7 @@
       const st = p.stats || {}, r = rank(p);
       return `<div class="rrow ${r === 1 ? 'win' : ''}">
         <div class="rank">${r}</div>
-        <div class="rname">${esc(p.name)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+        <div class="rname">${esc(p.name)}${who(p)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <div class="rscore">${p.score}</div>
         <div class="stats">${stat(`${st.solved} / ${st.played}`, 'solved')}${stat(st.perfect, 'shortest paths')}${stat(st.firsts, 'first to finish')}${stat('+' + st.over, 'words over shortest')}${stat(st.solved ? secs(st.time / st.solved) : '–', 'avg time')}${stat(st.time ? (st.words / (st.time / 1000)).toFixed(2) : '–', 'words / sec')}</div></div>`;
     }).join('');
@@ -824,14 +824,19 @@
   if (!bid) { bid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('poople-bid', bid); }
   PA.onChange(() => { if (!S && !P && !D && !reconnecting) render(); });
   const VERIFIED = '<span class="vbadge" title="Signed-in account">✓</span>';
+  const dname = () => localStorage.getItem('poople-dname') || PA.name();
+  // Badge for signed-in players, plus the account username when the display name is something else.
+  const who = p => (p.acct ? VERIFIED : '') + (p.user ? ` <span class="tag" title="Account username">@${esc(p.user)}</span>` : '');
   async function enter(kind, pick) {
     const auth = await PA.token();
     if (S || ws) return;
-    name = PA.name() || document.getElementById('name').value.trim();
+    name = document.getElementById('name').value.trim() || PA.name() || '';
     const code = pick || document.getElementById('code').value.trim().toUpperCase();
     if (!name) { error = 'Enter a display name first'; return render(); }
     if (kind === 'join' && code.length !== 4) { error = 'Enter a 4-letter lobby code'; return render(); }
+    // A signed-in player's display name is kept apart from the guest name, and only while it differs from the username.
     if (!PA.name()) localStorage.setItem('poople-name', name);
+    else if (name === PA.name()) localStorage.removeItem('poople-dname'); else localStorage.setItem('poople-dname', name);
     error = '';
     connect(kind === 'join' ? { t: 'join', name, code, bid, auth } : { t: 'create', name, bid, auth });
   }
