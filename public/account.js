@@ -3,13 +3,15 @@ window.PA = (() => {
   const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
   const SYNC = { dojo: 'poople-dojo', daily: 'poople-daily' };
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let cfg = null, fb = null, signedIn = false, me = null, ready = false, open = false, tab = 'profile', fr = null, note = '', err = '', busy = false, confirmDelete = false, keepVals = true, shown = '';
+  let cfg = null, fb = null, signedIn = false, me = null, ready = false, open = false, tab = 'profile', fr = null, note = '', err = '', busy = false, confirmDelete = false, keepVals = true, shown = '', lobby = null, sock = null, sockTimer = 0, invites = [];
   const listeners = [];
+  let sent = {};
   const emit = () => { draw(); for (const f of listeners) f(); };
 
   const box = document.createElement('div'); box.id = 'acct';
   const modal = document.createElement('div'); modal.id = 'acct-modal'; modal.hidden = true;
-  document.addEventListener('DOMContentLoaded', () => document.body.append(box, modal));
+  const toasts = document.createElement('div'); toasts.id = 'acct-toasts';
+  document.addEventListener('DOMContentLoaded', () => document.body.append(box, modal, toasts));
 
   // A friend invite link (/?friend=CODE) is kept until the visitor is signed in.
   { const q = new URLSearchParams(location.search), c = q.get('friend');
@@ -59,6 +61,25 @@ window.PA = (() => {
   }
   addEventListener('pagehide', () => { if (pushTimer) { localStorage.removeItem('poople-dirty'); push(); } });
 
+  // One socket per signed-in page: it tells friends you are online and receives their lobby invites.
+  async function presence() {
+    clearTimeout(sockTimer);
+    if (!signedIn || !me || !me.name) { if (sock) { const o = sock; sock = null; o.close(); } return; }
+    if (sock) return;
+    const ws = sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    ws.onopen = async () => { try { ws.send(JSON.stringify({ t: 'hello', auth: await fb.token() })); } catch {} };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t !== 'invite' || (lobby && lobby.code === m.code)) return;
+      invites = invites.filter(i => i.code !== m.code).concat({ from: String(m.from), code: String(m.code).replace(/[^A-Z]/g, '').slice(0, 4), lobby: String(m.lobby || '') }).slice(-3);
+      drawToasts();
+    };
+    ws.onclose = () => { if (sock === ws) { sock = null; sockTimer = setTimeout(presence, 5000); } };
+  }
+  function drawToasts() {
+    toasts.innerHTML = invites.map(i => `<div class="atoast"><div><b>${esc(i.from)}</b> invited you to ${i.lobby ? `<b>${esc(i.lobby)}</b>` : 'their lobby'} (${i.code})</div><span class="arow"><a class="btn primary" href="/play?code=${i.code}">Join</a><button class="btn" data-a="dismiss" data-code="${i.code}">Dismiss</button></span></div>`).join('');
+  }
+
   async function refresh() {
     signedIn = !!fb.user();
     if (signedIn) localStorage.setItem('poople-acct', '1'); else localStorage.removeItem('poople-acct');
@@ -70,7 +91,7 @@ window.PA = (() => {
       if (inv && me.name) { sessionStorage.removeItem('poople-friend'); try { fr = await api('POST', 'friends', { invite: inv }); note = 'Friend added'; } catch (e) { err = e.message; } tab = 'friends'; open = true; }
       else if (!me.name || inv) open = true;
     }
-    ready = true; emit();
+    ready = true; emit(); presence();
   }
   async function start() {
     try { cfg = await (await fetch('/api/config')).json(); } catch { return; }
@@ -95,16 +116,17 @@ window.PA = (() => {
       <button class="btn primary" data-a="setname">Save</button>${msg}<button class="btn" data-a="signout">Sign out</button>`;
     else if (tab === 'friends') {
       const f = fr || { friends: [], requests: [] };
+      const inv = x => lobby && x.online && !(x.lobby && x.lobby.code === lobby.code) ? `<button class="btn primary" data-a="invite" data-uid="${esc(x.uid)}">${sent[x.uid] || 'Invite'}</button>` : '';
       const lob = l => !l ? '<span class="ahint">Not in a lobby</span>' : l.private ? '<span class="ahint">In a private lobby</span>' : l.full ? `<span class="ahint">In lobby ${l.code} (full)</span>` : `<a class="btn primary" href="/play?code=${l.code}">Join ${l.code}</a>`;
       body = `<h2>Friends</h2>
         <div class="arow"><input class="input" id="a-friend" maxlength="16" placeholder="Add by username"><button class="btn" data-a="addfriend">Add</button></div>
         <button class="btn" data-a="copyinvite">Copy my friend invite link</button>${msg}
         ${f.requests.length ? `<h3>Requests</h3>${f.requests.map(r => `<div class="afriend"><b>${esc(r.name)}</b><span class="arow"><button class="btn primary" data-a="accept" data-uid="${esc(r.uid)}">Accept</button><button class="btn" data-a="unfriend" data-uid="${esc(r.uid)}">Decline</button></span></div>`).join('')}` : ''}
         <h3>Your friends (${f.friends.length})</h3>
-        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b>${esc(x.name)}</b><div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div></div><span class="arow">${lob(x.lobby)}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
+        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span><div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div></div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
     } else body = `<h2>${esc(me.name)}</h2>${stats(me.stats)}
       <p class="ahint">Stats count multiplayer games with at least two players. Your Dojo progress and daily streak are saved to this account.</p>
-      <div class="arow"><input class="input" id="a-name" maxlength="16" value="${esc(me.name)}"><button class="btn" data-a="setname">Change username</button></div>${msg}
+      ${me.nameNext > Date.now() ? `<p class="ahint">You can change your username again on ${new Date(me.nameNext).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.</p>` : `<div class="arow"><input class="input" id="a-name" maxlength="16" value="${esc(me.name)}"><button class="btn" data-a="setname">Change username</button></div><p class="ahint">You can change your username once every 30 days.</p>`}${msg}
       <button class="btn" data-a="signout">Sign out</button>
       <button class="btn danger" data-a="delete">${confirmDelete ? 'Click again to delete everything' : 'Delete my account'}</button>
       <a class="ahint" href="/privacy">Privacy policy</a>`;
@@ -119,14 +141,16 @@ window.PA = (() => {
   document.addEventListener('click', e => {
     if (e.target === modal && me && me.name) { open = false; return draw(); }
     const b = e.target.closest('[data-a]');
-    if (!b || !(box.contains(b) || modal.contains(b))) return;
+    if (!b || !(box.contains(b) || modal.contains(b) || toasts.contains(b))) return;
     const vals = { 'a-name': (document.getElementById('a-name') || {}).value || '', 'a-friend': (document.getElementById('a-friend') || {}).value || '' }, val = id => vals[id];
     switch (b.dataset.a) {
       case 'signin': return act(async () => { await loadFirebase(); await fb.signIn(); await refresh(); });
       case 'open': open = true; confirmDelete = false; err = note = ''; draw(); if (tab === 'friends') loadFriends(); return;
       case 'close': open = false; return draw();
+      case 'dismiss': invites = invites.filter(i => i.code !== b.dataset.code); return drawToasts();
+      case 'invite': if (lobby) { lobby.send({ t: 'invite', uid: b.dataset.uid }); sent[b.dataset.uid] = 'Inviting…'; draw(); } return;
       case 'tab': tab = b.dataset.tab; err = note = ''; confirmDelete = false; draw(); if (tab === 'friends') loadFriends(); return;
-      case 'setname': return act(async () => { const first = !me.name; Object.assign(me, await api('POST', 'username', { username: val('a-name') })); note = 'Saved'; if (first) { open = false; if (sessionStorage.getItem('poople-friend')) await refresh(); } emit(); });
+      case 'setname': return act(async () => { const first = !me.name; Object.assign(me, await api('POST', 'username', { username: val('a-name') })); note = first ? '' : 'Saved'; presence(); if (first) { open = false; if (sessionStorage.getItem('poople-friend')) await refresh(); } emit(); });
       case 'signout': return act(async () => { await push(); await fb.signOut(); open = false; await refresh(); });
       case 'delete':
         if (!confirmDelete) { confirmDelete = true; return draw(); }
@@ -138,11 +162,17 @@ window.PA = (() => {
     }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'a-name') modal.querySelector('[data-a=setname]').click(); if (e.key === 'Enter' && e.target.id === 'a-friend') modal.querySelector('[data-a=addfriend]').click(); });
-  start();
+  const started = start();
 
   return {
     name: () => (signedIn && me && me.name) || null,
-    token: async () => { try { return signedIn ? await fb.token() : null; } catch { return null; } },
+    owner: () => !!(signedIn && me && me.owner),
+    token: async () => { await started; try { return signedIn ? await fb.token() : null; } catch { return null; } },
+    // The game page reports the lobby it is in so friends can be invited to it.
+    setLobby: l => { const was = lobby && lobby.code; lobby = l; if ((l && l.code) !== was) { sent = {}; if (l) { invites = invites.filter(i => i.code !== l.code); drawToasts(); } else if (open) { open = false; draw(); } } },
+    canInvite: () => !!(signedIn && me && me.name),
+    openFriends: () => { if (!signedIn || !me) return; tab = 'friends'; open = true; err = note = ''; draw(); loadFriends(); },
+    invited: m => { sent[m.uid] = m.ok ? 'Invited ✓' : 'Invite'; if (!m.ok) err = m.msg || 'Could not invite'; if (open) draw(); if (m.ok) setTimeout(() => { if (sent[m.uid] === 'Invited ✓') { delete sent[m.uid]; if (open) draw(); } }, 15000); },
     changed,
     onChange: f => listeners.push(f),
   };

@@ -11,10 +11,6 @@ const ROUND_END_MS = Number(process.env.ROUND_END_MS || 10000);
 // How long a disconnected player keeps their seat (refresh, mobile tab switch).
 const GRACE_MS = Number(process.env.GRACE_MS || 60000);
 const GIVE_UP_PENALTY = 5;
-// Owner-only hint: enabled only when HINT_KEY is set in the server environment.
-const HINT_KEY = process.env.HINT_KEY || '';
-const sha = s => crypto.createHash('sha256').update(String(s)).digest();
-const hintOk = k => !!HINT_KEY && typeof k === 'string' && crypto.timingSafeEqual(sha(k), sha(HINT_KEY));
 
 const WORDS = new Set(fs.readFileSync(path.join(__dirname, 'words.txt'), 'utf8').toUpperCase().split(/\s+/).filter(w => /^[A-Z]{4}$/.test(w)));
 WORDS.add(TARGET);
@@ -51,7 +47,11 @@ const MODES = ['fastest', 'ranked', 'shortest', 'golf', 'fts'];
 const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
 
 const lobbies = new Map();
+const { nameProblem } = require('./names');
+// Signed-in visitors keep one socket open on every page so friends can see they are online and invite them.
+const presence = new Map();
 const ACC = require('./accounts')({
+  online: uid => presence.has(uid),
   lobbyOf(uid) {
     for (const l of lobbies.values()) if (l.players.some(p => p.uid === uid)) return l.settings.public ? { code: l.code, full: l.players.length >= l.settings.playerLimit } : { private: true };
     return null;
@@ -266,6 +266,8 @@ function dropPlayer(ws) {
 const handlers = {
   create(ws, m) {
     if (ws.lobby) return;
+    const bad = !ws.uid && nameProblem(m.name);
+    if (bad) return send(ws, { t: 'error', msg: bad });
     ws.bid = m.bid;
     const l = { banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
     const p = newPlayer(ws, m.name, l);
@@ -282,6 +284,8 @@ const handlers = {
     if (l.banned.has(cleanBid(m.bid)) || (ws.uid && l.banned.has('u:' + ws.uid))) return send(ws, { t: 'error', msg: 'The host removed you from this lobby' });
     if (l.players.length >= l.settings.playerLimit) return send(ws, { t: 'error', msg: 'Lobby is full' });
     if (ws.uid && l.players.some(q => q.uid === ws.uid)) return send(ws, { t: 'error', msg: 'Your account is already in this lobby' });
+    const bad = !ws.uid && nameProblem(m.name);
+    if (bad) return send(ws, { t: 'error', msg: bad });
     const p = newPlayer(ws, m.name, l);
     if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
     l.players.push(p);
@@ -330,6 +334,21 @@ const handlers = {
     };
     broadcast(l);
   },
+  // Invite a friend who is on the site to this lobby. Nothing is stored; it only reaches them if they are online now.
+  invite(ws, m) {
+    const l = ws.lobby, p = ws.player, to = m.uid, now = Date.now();
+    if (!p.uid || typeof to !== 'string' || to === p.uid) return;
+    p.invited = p.invited || new Map();
+    if (now - (p.invited.get(to) || 0) < 15000) return send(ws, { t: 'invited', uid: to, msg: 'Already invited. Try again in a few seconds.' });
+    if (l.players.some(q => q.uid === to)) return send(ws, { t: 'invited', uid: to, msg: 'They are already in this lobby' });
+    ACC.areFriends(p.uid, to).then(ok => {
+      const socks = ok && presence.get(to);
+      if (!socks || ws.lobby !== l) return send(ws, { t: 'invited', uid: to, msg: 'They are not online right now' });
+      p.invited.set(to, now);
+      for (const s of socks) send(s, { t: 'invite', from: p.name, code: l.code, lobby: l.settings.name || '' });
+      send(ws, { t: 'invited', uid: to, ok: true });
+    }).catch(e => console.error(e));
+  },
   kick(ws, m) {
     const l = ws.lobby;
     if (l.hostId !== ws.player.id) return;
@@ -373,9 +392,10 @@ const handlers = {
     p.path.pop();
     broadcast(l);
   },
-  hint(ws, m) {
+  // Owner-only hint: answered only for the site owner's signed-in account.
+  hint(ws) {
     const l = ws.lobby, p = ws.player;
-    if (!hintOk(m.key)) return;
+    if (!p.uid || !ACC.isOwner(p.uid)) return;
     if (l.state !== 'playing' || p.status !== 'playing') return send(ws, { t: 'hint', ok: true });
     const last = p.path[p.path.length - 1];
     if (DIST.has(last)) send(ws, { t: 'hint', ok: true, from: last, path: shortestPath(last) });
@@ -442,6 +462,17 @@ wss.on('connection', ws => {
   ws.on('message', raw => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
+    if (m && m.t === 'hello') {
+      if (ws.lobby || ws.puid || ws.pending) return;
+      ws.pending = true;
+      (async () => {
+        const uid = await ACC.uidOf(m.auth);
+        if (!uid || !(await ACC.nameOf(uid)) || ws.readyState !== 1) return;
+        ws.puid = uid;
+        (presence.get(uid) || presence.set(uid, new Set()).get(uid)).add(ws);
+      })().catch(e => console.error(e)).then(() => { ws.pending = false; });
+      return;
+    }
     const h = m && Object.prototype.hasOwnProperty.call(handlers, m.t) && handlers[m.t];
     if (!h) return;
     if (!ws.lobby && m.t !== 'create' && m.t !== 'join' && m.t !== 'resume') return;
@@ -455,7 +486,11 @@ wss.on('connection', ws => {
       if (name) { ws.uid = uid; m.name = name; }
     })().catch(e => console.error(e)).then(() => { ws.pending = false; if (ws.readyState === 1 && !ws.lobby) run(); });
   });
-  ws.on('close', () => dropPlayer(ws));
+  ws.on('close', () => {
+    const set = ws.puid && presence.get(ws.puid);
+    if (set) { set.delete(ws); if (!set.size) presence.delete(ws.puid); }
+    dropPlayer(ws);
+  });
 });
 setInterval(() => {
   for (const ws of wss.clients) {

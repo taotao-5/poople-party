@@ -1,10 +1,36 @@
 // Accounts: Google sign-in is verified with Firebase, and everything is stored in Firestore
 // through the server. Disabled unless FIREBASE_SERVICE_ACCOUNT and FIREBASE_WEB_CONFIG are set.
 const crypto = require('crypto');
+const { nameProblem } = require('./names');
 
 const STAT_KEYS = ['games', 'wins', 'rounds', 'solved', 'perfect', 'firsts'];
 const MAX_FRIENDS = 50, MAX_DATA = 400000;
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+const DAY = 864e5;
+
+// Keeps account records in server memory so friends lists, lobby joins and invites don't re-read the database.
+// The server is the only writer, so a record read or written once stays correct.
+function cached(s) {
+  const mem = new Map(), copy = d => (d ? JSON.parse(JSON.stringify(d)) : null);
+  let gen = 0;
+  const put = (id, d) => { mem.delete(id); mem.set(id, d); if (mem.size > 5000) mem.delete(mem.keys().next().value); };
+  return {
+    get: async (c, id) => {
+      if (c !== 'users') return s.get(c, id);
+      if (mem.has(id)) return copy(mem.get(id));
+      const g = gen, d = await s.get(c, id);
+      if (g === gen) put(id, d);
+      return copy(d);
+    },
+    txn: async fn => {
+      const w = [];
+      const r = await s.txn(t => { w.length = 0; return fn({ get: t.get, set: (c, id, d) => { if (c === 'users') w.push([id, copy(d)]); t.set(c, id, d); }, del: (c, id) => { if (c === 'users') w.push([id, null]); t.del(c, id); } }); });
+      gen++;
+      for (const [id, d] of w) put(id, d);
+      return r;
+    },
+  };
+}
 
 function memoryStore() {
   const cols = new Map();
@@ -30,22 +56,28 @@ function firestoreStore(db) {
   };
 }
 
-module.exports = function ({ lobbyOf }) {
+module.exports = function ({ lobbyOf, online }) {
+  // The site owner's account, recognised by the verified Google email on its sign-in.
+  const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'poopleparty1@gmail.com').toLowerCase(), owners = new Set();
   let verify = null, store = null, deleteAuthUser = async () => {}, webConfig = null;
   if (process.env.FIREBASE_SERVICE_ACCOUNT && process.env.FIREBASE_WEB_CONFIG) {
     const admin = require('firebase-admin');
     admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
-    verify = async token => (await admin.auth().verifyIdToken(token)).uid;
+    verify = async token => { const d = await admin.auth().verifyIdToken(token); if (d.email_verified && String(d.email).toLowerCase() === OWNER_EMAIL) owners.add(d.uid); return d.uid; };
     deleteAuthUser = uid => admin.auth().deleteUser(uid);
     store = firestoreStore(admin.firestore());
     webConfig = JSON.parse(process.env.FIREBASE_WEB_CONFIG);
   } else if (process.env.ACCOUNTS_TEST === '1') {
     // Automated tests only: tokens look like "test:<uid>".
-    verify = async token => { const m = /^test:([a-z0-9]{1,20})$/.exec(token); if (!m) throw new Error('bad token'); return m[1]; };
+    verify = async token => { const m = /^test:([a-z0-9]{1,20})$/.exec(token); if (!m) throw new Error('bad token'); if (m[1] === 'owner') owners.add(m[1]); return m[1]; };
     store = memoryStore();
     webConfig = { test: true };
   }
   const enabled = !!store;
+  if (store) store = cached(store);
+  // A username can be changed once per CHANGE_MS; the old one stays reserved for its owner for HOLD_MS.
+  const test = process.env.ACCOUNTS_TEST === '1';
+  const CHANGE_MS = (test && Number(process.env.NAME_CHANGE_MS)) || 30 * DAY, HOLD_MS = (test && Number(process.env.NAME_HOLD_MS)) || 60 * DAY;
 
   const uidOf = async token => {
     if (!enabled || typeof token !== 'string' || !token || token.length > 4096) return null;
@@ -68,12 +100,20 @@ module.exports = function ({ lobbyOf }) {
   async function setName(uid, raw) {
     const name = String(raw || '').trim();
     if (!NAME_RE.test(name)) throw fail(400, 'Use 3 to 16 letters, numbers or underscores');
-    const lower = name.toLowerCase();
+    const bad = nameProblem(name);
+    if (bad) throw fail(400, bad);
+    const lower = name.toLowerCase(), now = Date.now();
     await account(uid);
     return store.txn(async t => {
       const u = await t.get('users', uid), owner = await t.get('names', lower);
-      if (owner && owner.uid !== uid) throw fail(409, 'That username is taken');
-      if (u.lower && u.lower !== lower) t.del('names', u.lower);
+      if (owner && owner.uid !== uid && !(owner.until && owner.until < now)) throw fail(409, 'That username is taken');
+      if (u.lower && u.lower !== lower) {
+        if (u.nameAt && now - u.nameAt < CHANGE_MS) throw fail(429, 'You can change your username again on ' + new Date(u.nameAt + CHANGE_MS).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/Chicago' }));
+        t.set('names', u.lower, { uid, until: now + HOLD_MS });
+        u.nameAt = now;
+        u.old = [...(u.old || []).filter(x => x !== lower && x !== u.lower), u.lower].slice(-5);
+      }
+      if (u.old) u.old = u.old.filter(x => x !== lower);
       t.set('names', lower, { uid });
       u.name = name; u.lower = lower; t.set('users', uid, u);
       return u;
@@ -106,7 +146,7 @@ module.exports = function ({ lobbyOf }) {
       return link(uid, o.uid);
     }
     let other = typeof body.uid === 'string' ? body.uid : null;
-    if (body.username) { const o = await store.get('names', String(body.username).trim().toLowerCase()); other = o && o.uid; }
+    if (body.username) { const o = await store.get('names', String(body.username).trim().toLowerCase()); other = o && !o.until && o.uid; }
     if (!other) throw fail(404, 'No player has that username');
     if (other === uid) throw fail(400, 'That is you');
     if (body.remove) return store.txn(async t => {
@@ -125,14 +165,16 @@ module.exports = function ({ lobbyOf }) {
   }
   async function friends(uid) {
     const me = await account(uid);
-    const load = ids => Promise.all(ids.map(async id => { const u = await store.get('users', id); return u && u.name ? { ...pub(id, u), lobby: lobbyOf(id) } : null; }));
+    const load = ids => Promise.all(ids.map(async id => { const u = await store.get('users', id); return u && u.name ? { ...pub(id, u), lobby: lobbyOf(id), online: online(id) } : null; }));
     return { friends: (await load(me.friends)).filter(Boolean), requests: (await load(me.reqIn)).filter(Boolean).map(({ uid, name }) => ({ uid, name })), invite: me.invite };
   }
   async function remove(uid) {
     const me = await account(uid);
     for (const f of new Set([...me.friends, ...me.reqIn])) await friendAction(uid, { uid: f, remove: true }).catch(() => {});
     await store.txn(async t => {
-      const u = await t.get('users', uid);
+      const u = await t.get('users', uid), held = [];
+      for (const n of u.old || []) { const o = await t.get('names', n); if (o && o.uid === uid) held.push(n); }
+      for (const n of held) t.del('names', n);
       if (u.lower) t.del('names', u.lower);
       t.del('invites', u.invite); t.del('userdata', uid); t.del('users', uid);
     });
@@ -157,7 +199,7 @@ module.exports = function ({ lobbyOf }) {
       const m = req.method;
       if (m === 'GET' && url.startsWith('/api/profile/')) {
         const o = await store.get('names', decodeURIComponent(url.slice(13)).toLowerCase());
-        const u = o && await store.get('users', o.uid);
+        const u = o && !o.until && await store.get('users', o.uid);
         return u ? out(200, pub(o.uid, u)) : out(404, { error: 'No player has that username' });
       }
       const uid = await uidOf((req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -165,10 +207,10 @@ module.exports = function ({ lobbyOf }) {
       const body = m === 'GET' ? {} : await readBody(req);
       if (url === '/api/me' && m === 'GET') {
         const u = await account(uid), d = await store.get('userdata', uid);
-        return out(200, { ...pub(uid, u), requests: u.reqIn.length, data: d || null });
+        return out(200, { ...pub(uid, u), requests: u.reqIn.length, data: d || null, owner: owners.has(uid) || undefined, nameNext: u.nameAt && u.nameAt + CHANGE_MS > Date.now() ? u.nameAt + CHANGE_MS : 0 });
       }
       if (url === '/api/me' && m === 'DELETE') { await remove(uid); return out(200, { ok: true }); }
-      if (url === '/api/username' && m === 'POST') return out(200, pub(uid, await setName(uid, body.username)));
+      if (url === '/api/username' && m === 'POST') { const u = await setName(uid, body.username); return out(200, { ...pub(uid, u), nameNext: u.nameAt ? u.nameAt + CHANGE_MS : 0 }); }
       if (url === '/api/data' && m === 'PUT') {
         const dojo = str(body.dojo, MAX_DATA), daily = str(body.daily, 20000);
         if (dojo == null && daily == null) throw fail(400, 'Nothing to save');
@@ -184,5 +226,6 @@ module.exports = function ({ lobbyOf }) {
     return true;
   }
 
-  return { enabled, uidOf, nameOf, addStats, http };
+  const areFriends = async (a, b) => { const u = enabled && typeof b === 'string' ? await store.get('users', a) : null; return !!u && u.friends.includes(b); };
+  return { enabled, uidOf, nameOf, addStats, areFriends, isOwner: uid => owners.has(uid), http };
 };

@@ -3,7 +3,7 @@ const { spawn } = require('child_process');
 const assert = require('assert');
 const WebSocket = require('ws');
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30, HINT_KEY: 'test-key', ACCOUNTS_TEST: '1' }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30, ACCOUNTS_TEST: '1', NAME_CHANGE_MS: 400, NAME_HOLD_MS: 900 }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client() {
@@ -155,18 +155,6 @@ const close = cs => cs.forEach(c => c.ws.close());
   assert.ok(cs[0].chat.some(m => m.sys && m.text === 'B left'));
   close([cs[0], lc]);
 
-  // owner hint: only answered for the server's key, and only to the asker
-  cs = await lobby(2, { mode: 'ranked' });
-  cs[1].send({ t: 'hint', key: 'wrong' }); cs[1].send({ t: 'hint' }); cs[1].send({ t: 'hint', key: ['test-key'] });
-  const h1 = solve(cs[0].s.startWord, true)[0];
-  cs[0].send({ t: 'word', word: h1 }); cs[0].send({ t: 'hint', key: 'test-key' });
-  await sleep(100);
-  assert.strictEqual(cs[1].hint, undefined);
-  assert.strictEqual(cs[0].hint.from, h1); assert.strictEqual(cs[0].hint.path[0], h1);
-  assert.strictEqual(cs[0].hint.path[cs[0].hint.path.length - 1], 'POOP');
-  assert.strictEqual(cs[0].hint.path.length, solve(h1).length + 1);
-  for (const c of cs) c.send({ t: 'leave' });
-
   // reconnect: a dropped player keeps seat, score and path if they resume within the grace period
   cs = await lobby(2, { mode: 'ranked', target: 200 });
   const w1 = solve(cs[1].s.startWord, true)[0];
@@ -225,8 +213,23 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alice' })).name, 'Alice');
     assert.strictEqual((await api('u2', 'POST', 'username', { username: 'alice' })).status, 409);
     assert.strictEqual((await api('u2', 'POST', 'username', { username: 'Bob_2' })).name, 'Bob_2');
+    // filter: bad words and lookalike spellings
+    for (const n of ['sh1t_head', 'b1tch', 'a55hole', 'ass', 'xX_fvck_Xx']) assert.strictEqual((await api('u1', 'POST', 'username', { username: n })).status, 400, n);
+    // first change is free, the next must wait; the old name is held for its owner
+    const ch = await api('u1', 'POST', 'username', { username: 'Alicia' }); assert.strictEqual(ch.name, 'Alicia'); assert.ok(ch.nameNext > Date.now());
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alyssa' })).status, 429);
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'ALICIA' })).name, 'ALICIA'); // case-only change is always allowed
     assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alicia' })).name, 'Alicia');
-    assert.strictEqual((await api('u3', 'POST', 'username', { username: 'Alice' })).name, 'Alice'); // old name was released
+    assert.strictEqual((await api('u3', 'POST', 'username', { username: 'Alice' })).status, 409); // held
+    assert.strictEqual((await api(null, 'GET', 'profile/alice')).status, 404);
+    assert.strictEqual((await api('u3', 'POST', 'friends', { username: 'alice' })).status, 404);
+    await sleep(450);
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alice' })).name, 'Alice'); // owner takes it back
+    assert.strictEqual((await api('u3', 'POST', 'username', { username: 'Alicia' })).status, 409);
+    await sleep(450);
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alicia' })).name, 'Alicia');
+    await sleep(950);
+    assert.strictEqual((await api('u3', 'POST', 'username', { username: 'Alice' })).name, 'Alice'); // hold ran out
     // synced data
     assert.strictEqual((await api('u1', 'PUT', 'data', {})).status, 400);
     const put = await api('u1', 'PUT', 'data', { dojo: '{"x":1}' }); assert.ok(put.ts);
@@ -259,6 +262,47 @@ const close = cs => cs.forEach(c => c.ws.close());
     await play(a); await a.until(s => s.gameOver); await sleep(50);
     const [s1, s2] = [(await api(null, 'GET', 'profile/alicia')).stats, (await api(null, 'GET', 'profile/Bob_2')).stats];
     assert.deepStrictEqual([s1.games, s1.wins, s1.rounds, s1.solved, s2.games, s2.wins, s2.solved], [1, 1, 1, 1, 1, 0, 0]);
+    // owner hint: only answered for the owner's account, and only to the asker
+    {
+      assert.strictEqual((await api('owner', 'GET', 'me')).owner, true); assert.strictEqual((await api('u2', 'GET', 'me')).owner, undefined);
+      await api('owner', 'POST', 'username', { username: 'TheOwner' });
+      const o = await client(), n = await client(), g = await client();
+      o.send({ t: 'create', auth: 'test:owner' }); await o.until(s => s.code);
+      n.send({ t: 'join', auth: 'test:u2', code: o.s.code }); g.send({ t: 'join', name: 'Gus', code: o.s.code }); await o.until(s => s.players.length === 3);
+      o.send({ t: 'settings', settings: { ...o.s.settings, mode: 'ranked' } });
+      for (const c of [n, g]) c.send({ t: 'ready' });
+      await o.until(s => s.players.every(p => p.ready || p.id === s.hostId)); o.send({ t: 'ready' }); o.send({ t: 'start' });
+      await o.until(s => s.state === 'playing'); await n.until(s => s.state === 'playing');
+      n.send({ t: 'hint' }); n.send({ t: 'hint', key: 'test-key' }); g.send({ t: 'hint' });
+      const h1 = solve(o.s.startWord, true)[0];
+      o.send({ t: 'word', word: h1 }); o.send({ t: 'hint' });
+      await sleep(100);
+      assert.strictEqual(n.hint, undefined); assert.strictEqual(g.hint, undefined);
+      assert.strictEqual(o.hint.from, h1); assert.strictEqual(o.hint.path[o.hint.path.length - 1], 'POOP');
+      assert.strictEqual(o.hint.path.length, solve(h1).length + 1);
+      for (const c of [o, n, g]) c.send({ t: 'leave' });
+      await sleep(50);
+    }
+    // lobby invites go over sockets to friends who are online
+    const pres = async who => { const ws = new WebSocket(`ws://localhost:${PORT}`); const got = []; ws.on('message', d => got.push(JSON.parse(d))); await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: 'hello', auth: 'test:' + who })); await sleep(60); return { ws, got }; };
+    const inv = []; a.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'invited') inv.push(m); });
+    a.send({ t: 'invite', uid: 'u3' }); await sleep(60); assert.strictEqual(inv.pop().msg, 'They are not online right now'); // not a friend
+    await api('u1', 'POST', 'friends', { invite: (await api('u3', 'GET', 'friends')).invite });
+    a.send({ t: 'invite', uid: 'u3' }); await sleep(60); assert.strictEqual(inv.pop().msg, 'They are not online right now'); // friend, offline
+    assert.strictEqual((await api('u1', 'GET', 'friends')).friends.find(f => f.uid === 'u3').online, false);
+    const p3 = await pres('u3');
+    assert.strictEqual((await api('u1', 'GET', 'friends')).friends.find(f => f.uid === 'u3').online, true);
+    a.send({ t: 'invite', uid: 'u3' }); await sleep(60); assert.strictEqual(inv.pop().ok, true);
+    assert.deepStrictEqual(p3.got, [{ t: 'invite', from: 'Alicia', code: a.s.code, lobby: '' }]);
+    a.send({ t: 'invite', uid: 'u3' }); await sleep(60); assert.ok(!inv.pop().ok); assert.strictEqual(p3.got.length, 1); // rate limit
+    a.send({ t: 'invite', uid: 'u2' }); await sleep(60); assert.strictEqual(inv.pop().msg, 'They are already in this lobby');
+    guest.ws.close(); const g2 = await client(); g2.send({ t: 'join', name: 'G', code: a.s.code }); await g2.until(s => s.code); g2.send({ t: 'invite', uid: 'u3' }); await sleep(60); assert.strictEqual(p3.got.length, 1); g2.send({ t: 'leave' }); await a.until(s => s.players.length === 2);
+    p3.ws.close(); await sleep(60);
+    assert.strictEqual((await api('u1', 'GET', 'friends')).friends.find(f => f.uid === 'u3').online, false);
+    // guest names go through the same filter
+    for (const n of ['$h1t', 'f u c k', 'fuuuck']) { const g = await client(); g.send({ t: 'join', name: n, code: a.s.code }); await sleep(60); assert.strictEqual(g.error, 'That name is not allowed', n); }
+    { const g = await client(); g.send({ t: 'join', name: 'Admin', code: a.s.code }); await g.until(s => s.code); g.send({ t: 'leave' }); await a.until(s => s.players.length === 2); }
+    { const g = await client(); g.send({ t: 'create', name: 'sh!t' }); await sleep(60); assert.strictEqual(g.error, 'That name is not allowed'); }
     a.send({ t: 'kick', id: b.s.you }); await a.until(s => s.players.length === 1);
     const b2 = await client(); b2.send({ t: 'join', name: 'x', code: a.s.code, auth: 'test:u2', bid: 'different1' }); await sleep(80); assert.strictEqual(b2.error, 'The host removed you from this lobby');
     a.send({ t: 'leave' });

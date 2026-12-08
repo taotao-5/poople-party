@@ -117,11 +117,11 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
 <li>Lobby names, usernames and chat are visible to other players. Public lobby names and host usernames are visible to anyone on the Play page. Do not put personal details in them.</li></ul>
 <h2>If you sign in with Google</h2><p>Signing in is optional. If you do, we store:</p><ul>
 <li><b>From Google:</b> your Google account's name, email address, profile picture address and a user ID. These are held by the sign-in service (Firebase Authentication). They are never shown to other players.</li>
-<li><b>Your Poople username</b>, which other players see.</li>
+<li><b>Your Poople username</b>, which other players see, and for up to 60 days after you change it, your previous username, so nobody else can take it.</li>
 <li><b>Your saved progress:</b> Dojo progress, daily results and streak.</li>
 <li><b>Multiplayer statistics:</b> games, wins, rounds played and solved, shortest paths and first finishes.</li>
 <li><b>Friends:</b> your friends list, pending friend requests and your friend invite code.</li></ul>
-<p>Anyone can look up your username and statistics. Your friends can also see whether you are in a lobby, and the code of a public lobby you are in.</p>
+<p>Anyone can look up your username and statistics. Your friends can also see whether you are on the site right now, whether you are in a lobby, and the code of a public lobby you are in. Lobby invites between friends are passed along live and are not stored.</p>
 <h2>Who processes the data</h2><ul>
 <li><b>Google Firebase</b> (Authentication and Cloud Firestore) handles sign-in and stores the account data above. See <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase's privacy information</a>.</li>
 <li><b>Render</b> hosts the site. Like any web host it processes your IP address and request details to serve pages and may keep them in short-term logs. See <a href="https://render.com/privacy" rel="noopener">Render's privacy policy</a>.</li>

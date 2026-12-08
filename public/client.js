@@ -39,11 +39,10 @@
   const inviteLink = () => location.origin + '/play?code=' + S.code;
   const setUrl = code => { try { history.replaceState(null, '', code ? '/play?code=' + code : '/play'); } catch {} };
   if (ROUTE === 'play' && location.pathname !== '/play') setUrl(linkCode);
-  // Owner-only hint: unlocked per browser by opening /?key=<passcode>; the server checks the passcode.
+  // Owner-only hint: available only to the site owner's signed-in account; the server checks the account.
   // No visible control: the ` key toggles it, and it follows the current word while on.
-  let hintKey = localStorage.getItem('poople-key') || '', hint = null, hintOn = false, hintAsked = '';
-  { const k = new URLSearchParams(location.search).get('key');
-    if (k != null) { hintKey = k === 'off' ? '' : k; if (hintKey) localStorage.setItem('poople-key', hintKey); else localStorage.removeItem('poople-key'); try { history.replaceState(null, '', linkCode ? '/play?code=' + linkCode : location.pathname); } catch {} } }
+  let hint = null, hintOn = false, hintAsked = '';
+  try { localStorage.removeItem('poople-key'); } catch {}
   let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, spec = false, lastKey = '';
 
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
@@ -532,6 +531,7 @@
       } else if (m.t === 'session') { saveSession({ code: m.code, token: m.token }); linkCode = ''; setUrl(m.code); }
       else if (m.t === 'chat') { addChat(m.entries); }
       else if (m.t === 'hint') { hint = m.path ? m : null; render(); }
+      else if (m.t === 'invited') PA.invited(m);
       else if (m.t === 'error') { error = m.msg; saveSession(null); sock.close(); }
       else if (m.t === 'reject') { const p = S && me(); if (p && opt) { p.path = p.sp; p.count = p.sp.length - 1; opt = null; } flash(m.msg); }
     };
@@ -661,7 +661,7 @@
     return `<div class="center">
       <div class="code-box"><div class="hint">Lobby code — share it to invite players</div>
       <div class="code" id="copy" title="Click to copy">${S.code}</div>
-      <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button></div>
+      <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button>${PA.canInvite() ? '<button class="btn" id="invfriends">Invite friends</button>' : ''}</div>
       <div class="lname"><b>${esc(S.settings.name || `${(S.players.find(q => q.id === S.hostId) || p).name}'s lobby`)}</b><span class="pill ${S.settings.public ? 'on' : ''}">${S.settings.public ? 'Public' : 'Private'}</span></div>
       <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.acct ? VERIFIED : ''}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span>${kickBtn(q)}</div>`).join('')}</div>
@@ -791,6 +791,7 @@
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     document.body.classList.toggle('noacct', !!(S || P || D || reconnecting));
+    PA.setLobby(S ? { code: S.code, send } : null);
     app.innerHTML = D ? daily() : P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
     if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; if (P.view === 'graph') PoopleGraph.mount(document.getElementById('g-root'), { words: WORDS, DIST, closer, endgames: EG, q: P.q }); }
@@ -802,7 +803,7 @@
     }
     if (hintOn && S && S.state === 'playing') {
       const p = me(), last = p && p.status === 'playing' && p.path[p.path.length - 1];
-      if (last && last !== TARGET && last !== hintAsked) { hintAsked = last; send({ t: 'hint', key: hintKey }); }
+      if (last && last !== TARGET && last !== hintAsked) { hintAsked = last; send({ t: 'hint' }); }
     } else hintAsked = '';
     const b = document.getElementById('board');
     if (b) b.lastElementChild.scrollIntoView({ block: 'nearest' });
@@ -843,6 +844,7 @@
       case 'create': return enter('create');
       case 'join': return enter('join');
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
+      case 'invfriends': return PA.openFriends();
       case 'copylink':
         if (navigator.share && window.innerWidth <= 700) { navigator.share({ title: 'Poople Party', url: inviteLink() }).catch(() => {}); return; }
         navigator.clipboard && navigator.clipboard.writeText(inviteLink());
@@ -899,7 +901,7 @@
   });
 
   function key(k) {
-    if (k === '`') { if (hintKey) { hintOn = !hintOn; render(); } return; }
+    if (k === '`') { if (PA.owner()) { hintOn = !hintOn; render(); } return; }
     if (D) return dkey(k);
     if (P) return pkey(k);
     if (!S || S.state !== 'playing') return;
