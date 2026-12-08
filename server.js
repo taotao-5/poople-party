@@ -71,10 +71,12 @@ function makeCode() {
   do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); } while (lobbies.has(c));
   return c;
 }
-function cleanName(name, lobby) {
+// Account names are unique across the site, so only guests are renamed, and only against other guests:
+// a guest and a signed-in player may share a name (the account badge tells them apart).
+function cleanName(name, lobby, acct) {
   let n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
-  if (lobby) {
-    const taken = new Set(lobby.players.map(p => p.name.toLowerCase()));
+  if (lobby && !acct) {
+    const taken = new Set(lobby.players.filter(p => !p.uid).map(p => p.name.toLowerCase()));
     let base = n, i = 2;
     while (taken.has(n.toLowerCase())) n = `${base.slice(0, 13)} ${i++}`;
   }
@@ -94,7 +96,7 @@ function publicLobbies() {
   return out.sort((a, b) => (a.players >= a.limit) - (b.players >= b.limit) || b.players - a.players).slice(0, 100);
 }
 function newPlayer(ws, name, lobby) {
-  return { bid: cleanBid(ws.bid), uid: ws.uid || null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
+  return { bid: cleanBid(ws.bid), uid: ws.uid || null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby, !!ws.uid), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
