@@ -3,6 +3,15 @@
   const app = document.getElementById('app');
   const kb = document.getElementById('kb');
   const ICON = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+    target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+    loop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c-2-2.7-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z"/></svg>',
+    nodes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="8" r="2.5"/><circle cx="11" cy="18" r="2.5"/><path d="M7.4 6.5l9.2 1.1M6.2 8.2l3.7 7.6M17.6 10.1l-5.2 6"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 5h6a3 3 0 0 1 3 3 3 3 0 0 1 3-3h6v13h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3H3z"/></svg>',
+    drill: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+    door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.6v16.2a.6.6 0 0 1-.7.5L5 20V5.6a1 1 0 0 1 .8-1l6-1.5a1 1 0 0 1 1.2 1z"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+    lv1: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V16"/><path d="M9.7 20V12" opacity=".25"/><path d="M14.4 20V8" opacity=".25"/><path d="M19.1 20V4" opacity=".25"/></svg>', lv2: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V16"/><path d="M9.7 20V12"/><path d="M14.4 20V8" opacity=".25"/><path d="M19.1 20V4" opacity=".25"/></svg>', lv3: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V16"/><path d="M9.7 20V12"/><path d="M14.4 20V8"/><path d="M19.1 20V4" opacity=".25"/></svg>', lv4: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V16"/><path d="M9.7 20V12"/><path d="M14.4 20V8"/><path d="M19.1 20V4"/></svg>',
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
     eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
     trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>',
@@ -44,7 +53,7 @@
   fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); }).catch(() => {});
   // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
   let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null, EG = null;
-  const CIDX = {}, CUSTOM = { label: 'Custom', custom: true };
+  const CIDX = {}, CUSTOM = { label: 'Custom practice', custom: true, wide: true, icon: 'sliders', desc: 'Build your own set from families, bigames and a step range' };
   let dojo = { st: {}, run: {}, rnd: {}, hideLong: false };
   const MAXD = 11;
   try { Object.assign(dojo, JSON.parse(localStorage.getItem('poople-dojo')) || {}); } catch {}
@@ -52,17 +61,28 @@
   for (const k of Object.keys(dojo.st)) if (k.startsWith('eg.')) { dojo.st.eg = Object.assign(dojo.st.eg || {}, dojo.st[k]); delete dojo.st[k]; }
   // v2: endgame sets now hold every word with a shortest line through them, so half-finished endgame runs are dropped.
   if (dojo.v !== 2) { for (const k of Object.keys(dojo.run)) if (k.startsWith('eg.')) delete dojo.run[k]; dojo.v = 2; }
+  // v3: decision making and most opening sets became lessons (progress moves with them); the opening rule changed, so opening progress is dropped.
+  if (dojo.v !== 3) {
+    const LESSON = /^(decision_making\.|openings\.(one_way_down|long_haul_dist8plus|distance_[567])$)/;
+    for (const m of [dojo.st, dojo.run, dojo.rnd]) for (const k of Object.keys(m)) {
+      if (LESSON.test(k)) m['lessons.' + k.slice(k.indexOf('.') + 1)] = m[k];
+      if (LESSON.test(k) || (k.startsWith('openings.') && m !== dojo.rnd)) delete m[k];
+    }
+    dojo.v = 3;
+  }
   const C = dojo.custom = Object.assign({ sel: {}, min: 1, max: MAXD, undo: true }, dojo.custom);
   dojo.rnd.custom = true;
   const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); } catch {} };
-  const LONG = 8, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
+  const LONG = 8, OPEN = 4, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
   const SETNAMES = {
     roots: 'Roots', bigames: 'Bigames', trigames: 'Trigames', quadgames: 'Quadgames', oo: 'OO words',
-    forced_one_neighbor: 'One neighbor (forced)', two_door_two_neighbors: 'Two neighbors (two doors)', hard_openings_all: 'Hard openings (all)',
+    forced_one_neighbor: 'One neighbor (forced)', two_door_two_neighbors: 'Two neighbors (two doors)', rare_first_word: 'Rare first word',
     one_way_down: 'One way down', long_haul_dist8plus: 'Long haul (8+ steps)', distance_5: 'Distance 5', distance_6: 'Distance 6', distance_7: 'Distance 7',
-    rare_words_dist4plus: 'Rare words (4+ steps)', letter_Q: 'Letter Q', letter_X: 'Letter X', letter_Z: 'Letter Z', letter_J: 'Letter J', letter_V: 'Letter V',
+    letter_Q: 'Letter Q', letter_X: 'Letter X', letter_Z: 'Letter Z', letter_J: 'Letter J', letter_V: 'Letter V',
     plural_S_ending_dist4plus: 'Plurals ending in S (4+ steps)', vowel_starting: 'Vowel starts',
     super_hubs_top50_by_shortest_paths: 'Super hubs (top 50)', gateway_words_top30: 'Gateway words (top 30)',
+    pattern_CVCV: 'CVCV words', pattern_CVVC: 'CVVC words', pattern_CCVC: 'CCVC words', pattern_VCVC: 'VCVC words',
+    ends_E: 'Ends in E', ends_Y: 'Ends in Y', ends_O: 'Ends in O', starts_Y: 'Starts with Y', double_letters: 'Double letters', no_vowels: 'No vowels (A E I O U)',
   };
   function buildGraph() {
     DIST = new Map([[TARGET, 0]]); NEXT = new Map();
@@ -89,7 +109,8 @@
   function buildTree(d) {
     EG = d.endgames;
     const set = (id, label, words, x) => ({ id, label, words, ...x });
-    const group = (key, label, x) => ({ label, children: Object.keys(d[key]).map(k => set(key + '.' + k, SETNAMES[k] || k.replace(/_/g, ' '), d[key][k], x)) });
+    const sets = (key, o, x) => Object.keys(o).map(k => set(key + '.' + k, SETNAMES[k] || k.replace(/_/g, ' '), o[k], x));
+    const tier = (k, i) => ({ label: k[0].toUpperCase() + k.slice(1), icon: 'lv' + (i + 1), desc: Object.keys(d.lessons[k]).length + ' sets', children: sets('lessons', d.lessons[k]) });
     const eg = g => ({ label: g, children: [
       set('eg.' + g, g === 'NP' ? 'Study all NP' : 'Study all P subfamilies', d.endgames[g].all, { long: true }),
       ...Object.entries(d.endgames[g].families).map(([k, f]) => ({ label: g === 'NP' ? `${k} (${f.root})` : k, children: [
@@ -103,12 +124,14 @@
     }) }));
     (function index(ns) { for (const n of ns) { CIDX[n.id] = n; if (n.kids) index(n.kids); } })(CTREE);
     TREE = { label: 'Poople Dojo', children: [
-      { label: 'Puzzle solver', solver: true, desc: 'Find every shortest line for a word' },
-      { label: 'Practice', desc: 'Drills, endgames, decision making and openings', children: [
-        group('drills', 'Drills'), { label: 'Endgames', children: [eg('NP'), eg('P')] },
-        group('decision_making', 'Decision making'), group('openings', 'Openings', { opening: true }), CUSTOM] },
-      { label: 'Endless', free: true, desc: 'Random words, one after another' },
-      { label: 'Poople graph', graph: true, desc: 'Every word and how they connect' }] };
+      { label: 'Puzzle solver', solver: true, icon: 'search', desc: 'Find every shortest line for a word' },
+      { label: 'Practice', icon: 'target', desc: 'Lessons, drills, openings and endgames', boxes: true, children: [
+        { label: 'Lessons', icon: 'book', desc: 'Novice to master', boxes: true, children: Object.keys(d.lessons).map(tier) },
+        { label: 'Drills', icon: 'drill', desc: 'Roots, bigames and the words around POOP', children: sets('drills', d.drills) },
+        { label: 'Openings', icon: 'door', desc: 'Get out of a hard start', children: sets('openings', d.openings, { opening: true }) },
+        { label: 'Endgames', icon: 'flag', desc: 'NP families and P subfamilies', children: [eg('NP'), eg('P')] }, CUSTOM] },
+      { label: 'Endless', free: true, icon: 'loop', desc: 'Random words, one after another' },
+      { label: 'Poople graph', graph: true, icon: 'nodes', desc: 'Every word and how they connect' }], boxes: true };
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
   const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
@@ -145,7 +168,7 @@
   function finish(skipped) {
     const g = P.g; g.done = true; g.skipped = !!skipped; typed = ''; msg = '';
     if (!P.set) { P.solved++; return; }
-    const ideal = !skipped && (P.set.opening ? DIST.get(g.path[1]) === DIST.get(g.start) - 1 : g.path.length - 1 === DIST.get(g.start));
+    const ideal = !skipped && (g.own != null ? g.own === DIST.get(g.start) - OPEN : g.path.length - 1 === DIST.get(g.start));
     g.grade = skipped ? 'r' : ideal && !g.hints ? 'g' : 'y';
     (dojo.st[sk(P.set)] = dojo.st[sk(P.set)] || {})[g.start] = g.grade;
     if (P.set.custom) (P.run.res = P.run.res || {})[g.start] = g.grade;
@@ -154,7 +177,7 @@
   function pmove(w) {
     const g = P.g;
     g.path.push(w); typed = ''; msg = '';
-    if (P.set && P.set.opening) { g.first = w; if (w !== TARGET) g.path.push(...pathFrom(w).slice(1)); finish(); }
+    if (P.set && P.set.opening && DIST.get(g.start) > OPEN && DIST.get(w) <= OPEN) { g.own = g.path.length - 1; g.path.push(...pathFrom(w).slice(1)); finish(); }
     else if (w === TARGET) finish();
     render();
   }
@@ -163,16 +186,16 @@
     const node = P.nav[P.nav.length - 1];
     if (node.words) return psetPage(node);
     if (node.custom) return pcustom();
-    if (node === TREE) return `<div class="center"><div class="title sm">${crumbs()}</div>
-      <div class="boxes">${node.children.map((c, i) => `<button class="mbox" data-i="${i}"><b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
-      <button class="btn" id="p-back">Exit dojo</button></div>`;
+    if (node.boxes) return `<div class="center"><div class="title sm">${crumbs()}</div>
+      <div class="boxes">${node.children.map((c, i) => `<button class="mbox${c.wide ? ' wide' : ''}" data-i="${i}">${ICON[c.icon]}<b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
+      <button class="btn" id="p-back">${node === TREE ? 'Exit dojo' : '‹ Back'}</button></div>`;
     const rows = node.children.map((c, i) => {
       const t = c.words && wordsOf(c).length, k = c.words && tally(c);
       return `<button class="mrow" data-i="${i}"><span class="mlabel">${esc(c.label)}</span>
-        <span class="mcount">${c.words ? `${k.g} / ${t}` : c.custom ? 'build your own set' : leaves(c) + ' sets'}</span>${c.words ? bar(k, t) : ''}</button>`;
+        <span class="mcount">${c.words ? `${k.g} / ${t}` : leaves(c) + ' sets'}</span>${c.words ? bar(k, t) : ''}</button>`;
     }).join('');
     return `<div class="center"><div class="title sm">${crumbs()}</div>
-      <div class="subtitle">${P.nav.length === 2 ? 'Pick what to practice. Progress is saved in this browser.' : 'Green words out of total'}</div>
+      <div class="subtitle">Green words out of total</div>
       <div class="card">${rows}<button class="btn" id="p-back">‹ Back</button></div></div>`;
   }
   // Custom: tick endgame families and bigames, pick a step range, choose whether undo is allowed.
@@ -215,12 +238,12 @@
         <button class="btn" id="p-back">‹ Back</button>
       </div></div>`;
   }
-  const cstart = fresh => startRun({ id: 'custom', label: 'Custom', custom: true, words: cpool(), sig: csig(), noUndo: !C.undo }, 'all', fresh);
+  const cstart = fresh => startRun({ id: 'custom', label: 'Custom practice', custom: true, words: cpool(), sig: csig(), noUndo: !C.undo }, 'all', fresh);
   function psetPage(n) {
     const ws = wordsOf(n), k = tally(n), seen = k.g + k.y + k.r, run = dojo.run[n.id];
     const mid = run && run.i > 0 && run.i < run.q.length && run.rnd === !!dojo.rnd[n.id] && run.hl === !!(n.long && dojo.hideLong);
     return `<div class="center"><div class="title sm">${crumbs()}</div>
-      <div class="subtitle">${ws.length} word${ws.length === 1 ? '' : 's'}${n.opening ? ' · enter only the first word, the rest of the line is shown' : ''}</div>
+      <div class="subtitle">${ws.length} word${ws.length === 1 ? '' : 's'}${n.opening ? ` · get within ${OPEN} steps of POOP, then the rest of the line is shown` : ''}</div>
       <div class="card">
         ${bar(k, ws.length)}
         <div class="legend"><span><i class="dot g"></i>Complete ${k.g}</span><span><i class="dot y"></i>Practicing ${k.y}</span><span><i class="dot r"></i>Missed ${k.r}</span><span><i class="dot"></i>New ${ws.length - seen}</span></div>
@@ -235,13 +258,13 @@
       </div></div>`;
   }
   function pplay() {
-    const g = P.g, s = P.set, o = s && s.opening, last = g.path[g.path.length - 1], n = g.path.length - 1, best = DIST.get(g.start);
+    const g = P.g, s = P.set, last = g.path[g.path.length - 1], n = g.path.length - 1, best = DIST.get(g.start);
     const was = s && (dojo.st[sk(s)] || {})[g.start];
     let res = '';
     if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).join(' → ')}`}`;
     else if (g.done) {
       const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).join(' → ')}`
-        : o ? (DIST.get(g.first) === best - 1 ? 'best first word' : 'not a closer word') + ` · closer: ${closer(g.start).join(', ')}`
+        : g.own != null ? (g.own === best - OPEN ? `out of the opening in ${g.own}, the fewest possible` : `out of the opening in ${g.own}, fewest is ${best - OPEN}: ${pathFrom(g.start).slice(0, best - OPEN + 1).join(' → ')}`)
         : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathFrom(g.start).join(' → ')}`;
       res = `<i class="dot ${g.grade}"></i>${GRADE[g.grade]} · ${why}${!g.skipped && g.hints ? ' · Hint used' : ''}`;
     }
@@ -249,7 +272,7 @@
       <div class="heading">${g.start} → POOP</div>
       <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Endless · ${P.solved} solved`}</div>
       <div class="actions three">
-        <button class="btn" id="p-undo" ${!g.done && n && !o && !(s && s.noUndo) ? '' : 'disabled'}>${ICON.undo} Undo</button>
+        <button class="btn" id="p-undo" ${!g.done && n && !(s && s.noUndo) ? '' : 'disabled'}>${ICON.undo} Undo</button>
         <button class="btn" id="p-hint" ${g.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
         <button class="btn" id="p-skip" ${g.done ? 'disabled' : ''}>${ICON.skip} Skip</button></div>
       <div class="board" id="board">${g.path.map(w => tiles(w)).join('')}${g.done ? '' : tiles(typed, { input: true, shake })}</div>
