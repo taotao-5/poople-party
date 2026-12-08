@@ -349,7 +349,7 @@ const handlers = {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 const PUBLIC = path.join(__dirname, 'public');
 // Each page gets its own title, description and crawlable text; the client replaces the text as soon as it starts.
-const SITE = 'https://poople.party', OLD_HOSTS = new Set(['poople-party-7kp9.onrender.com']);
+const SITE = 'https://poople.party';
 const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/dojo">Poople Dojo</a></p>';
 const PAGES = {
   '/': { title: 'Poople Party – Free multiplayer word ladder game', desc: 'Poople is a word ladder game: change one letter at a time to turn a four-letter word into POOP. Create a lobby, invite friends with a link and race them, or train solo in the Poople Dojo. Free, no sign-up.',
@@ -369,7 +369,6 @@ const TEXT = {
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/healthz') { res.writeHead(200); return res.end('ok'); }
-  if (OLD_HOSTS.has(req.headers.host)) { res.writeHead(301, { Location: SITE + req.url }); return res.end(); }
   const p = url.length > 1 ? url.replace(/\/+$/, '') : url;
   if (p === '/index.html' || (HTML[p] && p !== url)) { res.writeHead(301, { Location: (HTML[p] ? p : '/') + req.url.slice(url.length) }); return res.end(); }
   if (HTML[p]) { res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' }); return res.end(HTML[p]); }
