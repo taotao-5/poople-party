@@ -348,11 +348,12 @@ const handlers = {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const PUBLIC = path.join(__dirname, 'public');
+const PAGES = new Set(['/', '/play', '/dojo', '/play/', '/dojo/']);
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (url === '/words.txt') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(WORD_LIST); }
-  const file = path.join(PUBLIC, path.normalize(url === '/' ? '/index.html' : url));
+  const file = path.join(PUBLIC, path.normalize(PAGES.has(url) ? '/index.html' : url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }

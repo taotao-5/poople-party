@@ -3,6 +3,7 @@
   const app = document.getElementById('app');
   const kb = document.getElementById('kb');
   const ICON = {
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
     target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
     loop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c-2-2.7-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z"/></svg>',
@@ -30,15 +31,18 @@
 
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
+  // One page serves three routes: / (menu), /play (lobbies) and /dojo. Old invite links (/?code=XXXX) open /play.
+  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
   let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false, confirmLeave = false, leaveTimer = 0;
   const leaveBtn = () => `<button class="btn leave-btn ${confirmLeave ? 'danger' : ''}" id="leavegame">${confirmLeave ? 'Tap again to leave' : 'Leave game'}</button>`;
-  const inviteLink = () => location.origin + '/?code=' + S.code;
-  const setUrl = code => { try { history.replaceState(null, '', code ? '/?code=' + code : '/'); } catch {} };
+  const inviteLink = () => location.origin + '/play?code=' + S.code;
+  const setUrl = code => { try { history.replaceState(null, '', code ? '/play?code=' + code : '/play'); } catch {} };
+  if (ROUTE === 'play' && location.pathname !== '/play') setUrl(linkCode);
   // Owner-only hint: unlocked per browser by opening /?key=<passcode>; the server checks the passcode.
   // No visible control: the ` key toggles it, and it follows the current word while on.
   let hintKey = localStorage.getItem('poople-key') || '', hint = null, hintOn = false, hintAsked = '';
   { const k = new URLSearchParams(location.search).get('key');
-    if (k != null) { hintKey = k === 'off' ? '' : k; if (hintKey) localStorage.setItem('poople-key', hintKey); else localStorage.removeItem('poople-key'); try { history.replaceState(null, '', linkCode ? '/?code=' + linkCode : '/'); } catch {} } }
+    if (k != null) { hintKey = k === 'off' ? '' : k; if (hintKey) localStorage.setItem('poople-key', hintKey); else localStorage.removeItem('poople-key'); try { history.replaceState(null, '', linkCode ? '/play?code=' + linkCode : location.pathname); } catch {} } }
   let typed = '', error = '', msg = '', msgTimer = 0, shake = false, settingsOpen = false, spec = false, lastKey = '';
 
   const chatEl = document.getElementById('chat'), chatLog = document.getElementById('chat-log');
@@ -50,7 +54,7 @@
   const saveSession = v => { session = v; if (v) sessionStorage.setItem('poople-session', JSON.stringify(v)); else sessionStorage.removeItem('poople-session'); };
   // Words entered locally that the server has not confirmed yet, so typing never waits on the network.
   let opt = null, sentSeq = 0, WORDS = null;
-  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); }).catch(() => {});
+  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); openDojo(); }).catch(() => {});
   // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
   let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null, EG = null;
   const CIDX = {}, CUSTOM = { label: 'Custom practice', custom: true, wide: true, icon: 'sliders', desc: 'Build your own set from families, bigames and a step range' };
@@ -133,7 +137,8 @@
       { label: 'Endless', free: true, icon: 'loop', desc: 'Random words, one after another' },
       { label: 'Poople graph', graph: true, icon: 'nodes', desc: 'Every word and how they connect' }], boxes: true };
   }
-  fetch('/dojo.json').then(r => r.json()).then(buildTree).catch(() => {});
+  fetch('/dojo.json').then(r => r.json()).then(buildTree).then(openDojo).catch(() => {});
+  function openDojo() { if (ROUTE === 'dojo' && !P && STARTS.length && TREE) { P = { nav: [TREE], view: 'menu', solved: 0 }; render(); } }
   const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
   function tally(n) {
     const st = dojo.st[sk(n)] || {}, c = { g: 0, y: 0, r: 0 };
@@ -344,7 +349,7 @@
     if (b.dataset.ct) { P.copen[b.dataset.ct] = !P.copen[b.dataset.ct]; return render(); }
     if (b.id !== 'p-reset' && b.id !== 'c-reset') P.confirm = false;
     switch (b.id) {
-      case 'p-back': if (P.nav.length > 1) P.nav.pop(); else P = null; break;
+      case 'p-back': if (P.nav.length > 1) P.nav.pop(); else { location.href = '/'; return; } break;
       case 'p-exit': P.view = 'menu'; typed = ''; msg = ''; break;
       case 'p-start': startRun(node, 'all'); break;
       case 'p-restart': startRun(node, 'all', true); break;
@@ -533,10 +538,14 @@
 
   function home() {
     if (reconnecting) return '<div class="center"><div class="title">Reconnecting…</div><div class="subtitle">Getting you back into your lobby</div></div>';
-    return `<div class="center">
-      <div class="logo">${tiles(TARGET)}</div>
+    const head = `<div class="logo">${tiles(TARGET)}</div>
       <div class="title">Poople Party</div>
-      <div class="subtitle">Change one letter at a time to reach POOP. Race your friends.</div>
+      <div class="subtitle">Change one letter at a time to reach POOP. Race your friends.</div>`;
+    if (ROUTE === 'dojo') return '<div class="center"><div class="title sm">Poople Dojo</div><div class="subtitle">Loading practice sets…</div></div>';
+    if (ROUTE === 'home') return `<div class="center">${head}
+      <div class="boxes two"><a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
+      <a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a></div></div>`;
+    return `<div class="center">${head}
       <div class="card">
         <label class="label" for="name">Username</label>
         <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(name)}">
@@ -545,9 +554,8 @@
         <label class="label" for="code">Join a lobby</label>
         <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
         <button class="btn" id="join">Join lobby</button></div>`}
-        <div class="divider"></div>
-        <button class="btn primary" id="practice">Poople Dojo</button>
         <div class="error">${esc(error)}</div>
+        <a class="btn" href="/">‹ Home</a>
       </div></div>`;
   }
   function summary() {
@@ -730,7 +738,6 @@
     switch (b.id) {
       case 'create': return enter('create');
       case 'join': return enter('join');
-      case 'practice': if (!STARTS.length || !TREE) { error = 'Still loading practice sets, try again'; return render(); } error = ''; P = { nav: [TREE], view: 'menu', solved: 0 }; return render();
       case 'copy': navigator.clipboard && navigator.clipboard.writeText(S.code); return;
       case 'copylink':
         if (navigator.share && window.innerWidth <= 700) { navigator.share({ title: 'Poople Party', url: inviteLink() }).catch(() => {}); return; }
@@ -823,6 +830,6 @@
   }, 200);
 
   if (session && linkCode && linkCode !== session.code) saveSession(null);
-  if (session) { reconnecting = true; resume(); }
+  if (session && ROUTE === 'play') { reconnecting = true; resume(); }
   render();
 })();
