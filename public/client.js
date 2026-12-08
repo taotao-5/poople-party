@@ -347,7 +347,7 @@
       <div class="msg">${esc(msg)}</div>
       ${hintOn && !g.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
       ${g.done ? `<div class="done">${res}</div><button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
-      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : '‹ Back to dojo'}</button>
+      <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : P.lobby ? '‹ Back to lobby' : '‹ Back to dojo'}</button>
     </div></div>`;
   }
   function psummary() {
@@ -671,6 +671,8 @@
         ${isHost() ? '<button class="btn primary" id="start">Start game</button>' : ''}
         <button class="btn" id="leave">Leave</button>
       </div>
+      <button class="btn" id="endless" style="margin-top:14px">${ICON.loop} Play Endless while you wait</button>
+      ${P && P.lobby ? `<div class="overlay" id="ov"><div class="modal epop">${pplay()}</div></div>` : ''}
       ${isHost() ? `<button class="btn primary settings-btn" id="menu">${ICON.gear} Lobby settings</button>` : '<div class="hint" style="margin-top:14px">Waiting for the host to start the game</div>'}
       ${settingsOpen && isHost() ? settingsModal() : ''}
     </div>`;
@@ -792,7 +794,9 @@
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     document.body.classList.toggle('noacct', !!(S || P || D || reconnecting));
     PA.setLobby(S ? { code: S.code, send } : null);
-    app.innerHTML = D ? daily() : P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
+    // Endless opened from the lobby screen closes by itself as soon as the lobby screen goes away.
+    if (P && P.lobby && (!S || S.state !== 'lobby')) { P = null; typed = ''; msg = ''; }
+    app.innerHTML = D ? daily() : P && !P.lobby ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
     if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; if (P.view === 'graph') PoopleGraph.mount(document.getElementById('g-root'), { words: WORDS, DIST, closer, endgames: EG, q: P.q }); }
     else if (!S && !reconnecting) {
@@ -836,6 +840,10 @@
     const b = e.target.closest('button, #copy, #ov, #board');
     if (!b) return;
     if (D) return dclick(b);
+    if (P && P.lobby) {
+      if (b.id === 'p-exit' || (b.id === 'ov' && e.target === b)) { P = null; typed = ''; msg = ''; return render(); }
+      return b.id === 'ov' ? undefined : pclick(b);
+    }
     if (P) return pclick(b);
     if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; spec = false; render(); } return; }
     if (b.dataset.join) return enter('join', b.dataset.join);
@@ -855,6 +863,7 @@
       case 'leavegame':
         if (!confirmLeave) { confirmLeave = true; clearTimeout(leaveTimer); leaveTimer = setTimeout(() => { confirmLeave = false; render(); }, 3000); return render(); }
         confirmLeave = false; clearTimeout(leaveTimer); // fall through
+      case 'endless': if (STARTS.length) { settingsOpen = false; P = { nav: [], view: 'play', solved: 0, lobby: true, set: null, run: null }; newWord(); render(); } return;
       case 'leave': setUrl(''); send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
       case 'menu': settingsOpen = true; return render();
       case 'spectate': spec = true; return render();

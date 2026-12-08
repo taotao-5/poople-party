@@ -321,3 +321,6 @@ body.noacct #acct { display: none; }
 .atoast .btn { padding: 6px 12px; font-size: 14px; }
 .privlink { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: #8a8a90; text-decoration: none; }
 .privlink:hover { text-decoration: underline; }
+.modal.epop { max-width: 460px; padding: 6px 10px 10px; }
+.modal.epop .game { min-height: 0; }
+.modal.epop .main { padding: 14px 4px 10px; }
