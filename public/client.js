@@ -612,7 +612,7 @@
       <div class="boxes three"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a>
       <a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
       <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
-      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a><a href="/privacy">Privacy</a></div></div>`;
+      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
         <label class="label" for="name">Username</label>
