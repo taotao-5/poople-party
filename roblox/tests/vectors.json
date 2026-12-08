@@ -7920,32 +7920,12 @@
    "lobbyTarget": 2,
    "rounds": [
     {
-     "start": "LEND",
+     "start": "HOOD",
      "ops": [
       {
        "p": 1,
        "t": "word",
-       "word": "BEND"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BOND"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BONK"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BOOK"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BOOP"
+       "word": "HOOP"
       },
       {
        "p": 1,
@@ -7959,12 +7939,8 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "LEND",
-       "BEND",
-       "BOND",
-       "BONK",
-       "BOOK",
-       "BOOP",
+       "HOOD",
+       "HOOP",
        "POOP"
       ],
       "target": 2,
@@ -7976,21 +7952,17 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "LEND"
+         "HOOD"
         ]
        },
        {
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 6,
+        "count": 2,
         "path": [
-         "LEND",
-         "BEND",
-         "BOND",
-         "BONK",
-         "BOOK",
-         "BOOP",
+         "HOOD",
+         "HOOP",
          "POOP"
         ]
        },
@@ -8000,14 +7972,14 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "LEND"
+         "HOOD"
         ]
        }
       ]
      }
     },
     {
-     "start": "DREG",
+     "start": "SCAM",
      "ops": [
       {
        "p": 0,
@@ -8016,37 +7988,32 @@
       {
        "p": 2,
        "t": "word",
-       "word": "DRAG"
+       "word": "SEAM"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "DREG"
+       "word": "SCAM"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "DRAG"
+       "word": "SLAM"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "CRAG"
+       "word": "SLAP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "CRAP"
+       "word": "PLAP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "CROP"
-      },
-      {
-       "p": 2,
-       "t": "word",
-       "word": "PROP"
+       "word": "PLOP"
       },
       {
        "p": 2,
@@ -8060,12 +8027,11 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "DREG",
-       "DRAG",
-       "CRAG",
-       "CRAP",
-       "CROP",
-       "COOP",
+       "SCAM",
+       "SLAM",
+       "SLAP",
+       "SLOP",
+       "PLOP",
        "POOP"
       ],
       "target": 2,
@@ -8077,7 +8043,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "DREG"
+         "SCAM"
         ]
        },
        {
@@ -8086,23 +8052,22 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "DREG"
+         "SCAM"
         ]
        },
        {
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 8,
+        "count": 7,
         "path": [
-         "DREG",
-         "DRAG",
-         "DREG",
-         "DRAG",
-         "CRAG",
-         "CRAP",
-         "CROP",
-         "PROP",
+         "SCAM",
+         "SEAM",
+         "SCAM",
+         "SLAM",
+         "SLAP",
+         "PLAP",
+         "PLOP",
          "POOP"
         ]
        }
@@ -8110,32 +8075,22 @@
      }
     },
     {
-     "start": "DREG",
+     "start": "SOPS",
      "ops": [
       {
        "p": 1,
        "t": "word",
-       "word": "DRAG"
+       "word": "BOPS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CRAG"
+       "word": "BOOS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CRAP"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "CROP"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "PROP"
+       "word": "BOOP"
       },
       {
        "p": 1,
@@ -8151,12 +8106,10 @@
        1
       ],
       "shortest": [
-       "DREG",
-       "DRAG",
-       "CRAG",
-       "CRAP",
-       "CROP",
-       "COOP",
+       "SOPS",
+       "BOPS",
+       "BOOS",
+       "BOOP",
        "POOP"
       ],
       "target": 2,
@@ -8168,21 +8121,19 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "DREG"
+         "SOPS"
         ]
        },
        {
         "score": 2,
         "roundPoints": 1,
         "status": "finished",
-        "count": 6,
+        "count": 4,
         "path": [
-         "DREG",
-         "DRAG",
-         "CRAG",
-         "CRAP",
-         "CROP",
-         "PROP",
+         "SOPS",
+         "BOPS",
+         "BOOS",
+         "BOOP",
          "POOP"
         ]
        },
@@ -8192,7 +8143,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "DREG"
+         "SOPS"
         ]
        }
       ]
@@ -8214,7 +8165,7 @@
      "solved": 2,
      "perfect": 2,
      "firsts": 2,
-     "words": 12,
+     "words": 6,
      "over": 6,
      "pover": 0
     },
@@ -8223,7 +8174,7 @@
      "solved": 1,
      "perfect": 0,
      "firsts": 1,
-     "words": 8,
+     "words": 7,
      "over": 14,
      "pover": 2
     }
@@ -8244,7 +8195,7 @@
    "lobbyTarget": 1,
    "rounds": [
     {
-     "start": "NOCK",
+     "start": "DEAD",
      "ops": [
       {
        "p": 0,
@@ -8261,9 +8212,11 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "NOCK",
-       "NOOK",
-       "BOOK",
+       "DEAD",
+       "DEAR",
+       "BEAR",
+       "BOAR",
+       "BOOR",
        "BOOP",
        "POOP"
       ],
@@ -8276,7 +8229,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "NOCK"
+         "DEAD"
         ]
        },
        {
@@ -8285,34 +8238,34 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "NOCK"
+         "DEAD"
         ]
        }
       ]
      }
     },
     {
-     "start": "HAWS",
+     "start": "HUGS",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "CAWS"
+       "word": "BUGS"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "COWS"
+       "word": "BOGS"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "COOS"
+       "word": "BOOS"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "COOP"
+       "word": "BOOP"
       },
       {
        "p": 0,
@@ -8328,11 +8281,11 @@
        0
       ],
       "shortest": [
-       "HAWS",
-       "CAWS",
-       "COWS",
-       "COOS",
-       "COOP",
+       "HUGS",
+       "HOGS",
+       "BOGS",
+       "BOOS",
+       "BOOP",
        "POOP"
       ],
       "target": 1,
@@ -8344,11 +8297,11 @@
         "status": "finished",
         "count": 5,
         "path": [
-         "HAWS",
-         "CAWS",
-         "COWS",
-         "COOS",
-         "COOP",
+         "HUGS",
+         "BUGS",
+         "BOGS",
+         "BOOS",
+         "BOOP",
          "POOP"
         ]
        },
@@ -8358,7 +8311,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "HAWS"
+         "HUGS"
         ]
        }
       ]
@@ -8401,27 +8354,32 @@
    "lobbyTarget": 7,
    "rounds": [
     {
-     "start": "RILE",
+     "start": "TEEM",
      "ops": [
       {
        "p": 2,
        "t": "word",
-       "word": "PILE"
+       "word": "DEEM"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "POLE"
+       "word": "DEEP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "POME"
+       "word": "PEEP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "POMP"
+       "word": "PREP"
+      },
+      {
+       "p": 2,
+       "t": "word",
+       "word": "PROP"
       },
       {
        "p": 2,
@@ -8431,32 +8389,37 @@
       {
        "p": 0,
        "t": "word",
-       "word": "BILE"
+       "word": "DEEM"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "RILE"
+       "word": "TEEM"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "PILE"
+       "word": "DEEM"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "POLE"
+       "word": "DEEP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "POME"
+       "word": "PEEP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "POMP"
+       "word": "PREP"
+      },
+      {
+       "p": 0,
+       "t": "word",
+       "word": "PROP"
       },
       {
        "p": 0,
@@ -8474,11 +8437,12 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "RILE",
-       "ROLE",
-       "POLE",
-       "POME",
-       "POMP",
+       "TEEM",
+       "TEED",
+       "TOED",
+       "HOED",
+       "HOOD",
+       "HOOP",
        "POOP"
       ],
       "target": 7,
@@ -8488,15 +8452,16 @@
         "score": 2,
         "roundPoints": 2,
         "status": "finished",
-        "count": 7,
+        "count": 8,
         "path": [
-         "RILE",
-         "BILE",
-         "RILE",
-         "PILE",
-         "POLE",
-         "POME",
-         "POMP",
+         "TEEM",
+         "DEEM",
+         "TEEM",
+         "DEEM",
+         "DEEP",
+         "PEEP",
+         "PREP",
+         "PROP",
          "POOP"
         ]
        },
@@ -8506,20 +8471,21 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "RILE"
+         "TEEM"
         ]
        },
        {
         "score": 3,
         "roundPoints": 3,
         "status": "finished",
-        "count": 5,
+        "count": 6,
         "path": [
-         "RILE",
-         "PILE",
-         "POLE",
-         "POME",
-         "POMP",
+         "TEEM",
+         "DEEM",
+         "DEEP",
+         "PEEP",
+         "PREP",
+         "PROP",
          "POOP"
         ]
        }
@@ -8527,22 +8493,27 @@
      }
     },
     {
-     "start": "CHIC",
+     "start": "FUEL",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "CHIP"
+       "word": "FULL"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "CHOP"
+       "word": "PULL"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "COOP"
+       "word": "POLL"
+      },
+      {
+       "p": 0,
+       "t": "word",
+       "word": "POOL"
       },
       {
        "p": 0,
@@ -8552,17 +8523,22 @@
       {
        "p": 2,
        "t": "word",
-       "word": "CHIP"
+       "word": "FULL"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "CHOP"
+       "word": "PULL"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "COOP"
+       "word": "POLL"
+      },
+      {
+       "p": 2,
+       "t": "word",
+       "word": "POOL"
       },
       {
        "p": 2,
@@ -8572,17 +8548,22 @@
       {
        "p": 1,
        "t": "word",
-       "word": "CHIP"
+       "word": "FULL"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHOP"
+       "word": "PULL"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "COOP"
+       "word": "POLL"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "POOL"
       },
       {
        "p": 1,
@@ -8596,10 +8577,11 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "CHIC",
-       "CHIP",
-       "CHOP",
-       "COOP",
+       "FUEL",
+       "FULL",
+       "PULL",
+       "POLL",
+       "POOL",
        "POOP"
       ],
       "target": 7,
@@ -8609,12 +8591,13 @@
         "score": 5,
         "roundPoints": 3,
         "status": "finished",
-        "count": 4,
+        "count": 5,
         "path": [
-         "CHIC",
-         "CHIP",
-         "CHOP",
-         "COOP",
+         "FUEL",
+         "FULL",
+         "PULL",
+         "POLL",
+         "POOL",
          "POOP"
         ]
        },
@@ -8622,12 +8605,13 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 4,
+        "count": 5,
         "path": [
-         "CHIC",
-         "CHIP",
-         "CHOP",
-         "COOP",
+         "FUEL",
+         "FULL",
+         "PULL",
+         "POLL",
+         "POOL",
          "POOP"
         ]
        },
@@ -8635,12 +8619,13 @@
         "score": 5,
         "roundPoints": 2,
         "status": "finished",
-        "count": 4,
+        "count": 5,
         "path": [
-         "CHIC",
-         "CHIP",
-         "CHOP",
-         "COOP",
+         "FUEL",
+         "FULL",
+         "PULL",
+         "POLL",
+         "POOL",
          "POOP"
         ]
        }
@@ -8648,27 +8633,32 @@
      }
     },
     {
-     "start": "OUTS",
+     "start": "WEAL",
      "ops": [
       {
        "p": 1,
        "t": "word",
-       "word": "BUTS"
+       "word": "DEAL"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "BOTS"
+       "word": "DELL"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "BOOS"
+       "word": "DOLL"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "BOOP"
+       "word": "POLL"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "POOL"
       },
       {
        "p": 1,
@@ -8690,10 +8680,11 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "OUTS",
-       "BUTS",
-       "BOTS",
-       "BOOS",
+       "WEAL",
+       "WEAR",
+       "BEAR",
+       "BOAR",
+       "BOOR",
        "BOOP",
        "POOP"
       ],
@@ -8706,20 +8697,21 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "OUTS"
+         "WEAL"
         ]
        },
        {
         "score": 4,
         "roundPoints": 3,
         "status": "finished",
-        "count": 5,
+        "count": 6,
         "path": [
-         "OUTS",
-         "BUTS",
-         "BOTS",
-         "BOOS",
-         "BOOP",
+         "WEAL",
+         "DEAL",
+         "DELL",
+         "DOLL",
+         "POLL",
+         "POOL",
          "POOP"
         ]
        },
@@ -8729,7 +8721,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "OUTS"
+         "WEAL"
         ]
        }
       ]
@@ -8754,22 +8746,17 @@
    "lobbyTarget": 10,
    "rounds": [
     {
-     "start": "BOTH",
+     "start": "GLOM",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "BOTS"
+       "word": "GLOP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "BOOS"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "BOOP"
+       "word": "PLOP"
       },
       {
        "p": 0,
@@ -8779,17 +8766,12 @@
       {
        "p": 1,
        "t": "word",
-       "word": "BOTS"
+       "word": "GLOP"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "BOOS"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BOOP"
+       "word": "PLOP"
       },
       {
        "p": 1,
@@ -8803,10 +8785,9 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "BOTH",
-       "BOTS",
-       "BOOS",
-       "BOOP",
+       "GLOM",
+       "GLOP",
+       "GOOP",
        "POOP"
       ],
       "target": 10,
@@ -8816,12 +8797,11 @@
         "score": 2,
         "roundPoints": 2,
         "status": "finished",
-        "count": 4,
+        "count": 3,
         "path": [
-         "BOTH",
-         "BOTS",
-         "BOOS",
-         "BOOP",
+         "GLOM",
+         "GLOP",
+         "PLOP",
          "POOP"
         ]
        },
@@ -8829,12 +8809,11 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 4,
+        "count": 3,
         "path": [
-         "BOTH",
-         "BOTS",
-         "BOOS",
-         "BOOP",
+         "GLOM",
+         "GLOP",
+         "PLOP",
          "POOP"
         ]
        }
@@ -8842,27 +8821,32 @@
      }
     },
     {
-     "start": "WHIM",
+     "start": "VASE",
      "ops": [
       {
        "p": 1,
        "t": "word",
-       "word": "WHIP"
+       "word": "BASE"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHIP"
+       "word": "BASS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHOP"
+       "word": "BOSS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "COOP"
+       "word": "BOOS"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "BOOP"
       },
       {
        "p": 1,
@@ -8880,11 +8864,12 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "WHIM",
-       "WHIP",
-       "CHIP",
-       "CHOP",
-       "COOP",
+       "VASE",
+       "BASE",
+       "BASS",
+       "BOSS",
+       "BOOS",
+       "BOOP",
        "POOP"
       ],
       "target": 10,
@@ -8896,20 +8881,21 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "WHIM"
+         "VASE"
         ]
        },
        {
         "score": 3,
         "roundPoints": 2,
         "status": "finished",
-        "count": 5,
+        "count": 6,
         "path": [
-         "WHIM",
-         "WHIP",
-         "CHIP",
-         "CHOP",
-         "COOP",
+         "VASE",
+         "BASE",
+         "BASS",
+         "BOSS",
+         "BOOS",
+         "BOOP",
          "POOP"
         ]
        }
@@ -8933,27 +8919,32 @@
    "lobbyTarget": 2,
    "rounds": [
     {
-     "start": "BALE",
+     "start": "CITY",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "DALE"
+       "word": "PITY"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "BALE"
+       "word": "CITY"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "PALE"
+       "word": "CITE"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "POLE"
+       "word": "COTE"
+      },
+      {
+       "p": 0,
+       "t": "word",
+       "word": "COME"
       },
       {
        "p": 0,
@@ -8973,12 +8964,17 @@
       {
        "p": 1,
        "t": "word",
-       "word": "PALE"
+       "word": "CITE"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "POLE"
+       "word": "COTE"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "COME"
       },
       {
        "p": 1,
@@ -8998,12 +8994,17 @@
       {
        "p": 2,
        "t": "word",
-       "word": "PALE"
+       "word": "CITE"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "POLE"
+       "word": "COTE"
+      },
+      {
+       "p": 2,
+       "t": "word",
+       "word": "COME"
       },
       {
        "p": 2,
@@ -9027,11 +9028,12 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "BALE",
-       "PALE",
-       "POLE",
-       "POME",
-       "POMP",
+       "CITY",
+       "CITE",
+       "COTE",
+       "COME",
+       "COMP",
+       "COOP",
        "POOP"
       ],
       "target": 2,
@@ -9041,13 +9043,14 @@
         "score": 0,
         "roundPoints": 0,
         "status": "finished",
-        "count": 7,
+        "count": 8,
         "path": [
-         "BALE",
-         "DALE",
-         "BALE",
-         "PALE",
-         "POLE",
+         "CITY",
+         "PITY",
+         "CITY",
+         "CITE",
+         "COTE",
+         "COME",
          "POME",
          "POMP",
          "POOP"
@@ -9057,11 +9060,12 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 5,
+        "count": 6,
         "path": [
-         "BALE",
-         "PALE",
-         "POLE",
+         "CITY",
+         "CITE",
+         "COTE",
+         "COME",
          "POME",
          "POMP",
          "POOP"
@@ -9071,11 +9075,12 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 5,
+        "count": 6,
         "path": [
-         "BALE",
-         "PALE",
-         "POLE",
+         "CITY",
+         "CITE",
+         "COTE",
+         "COME",
          "POME",
          "POMP",
          "POOP"
@@ -9085,32 +9090,37 @@
      }
     },
     {
-     "start": "SODS",
+     "start": "HEAR",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "BODS"
+       "word": "BEAR"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "SODS"
+       "word": "HEAR"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "BODS"
+       "word": "BEAR"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "BOOS"
+       "word": "BOAR"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "BOOP"
+       "word": "BOOR"
+      },
+      {
+       "p": 0,
+       "t": "word",
+       "word": "POOR"
       },
       {
        "p": 0,
@@ -9132,9 +9142,10 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "SODS",
-       "BODS",
-       "BOOS",
+       "HEAR",
+       "HOAR",
+       "BOAR",
+       "BOOR",
        "BOOP",
        "POOP"
       ],
@@ -9145,14 +9156,15 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 6,
+        "count": 7,
         "path": [
-         "SODS",
-         "BODS",
-         "SODS",
-         "BODS",
-         "BOOS",
-         "BOOP",
+         "HEAR",
+         "BEAR",
+         "HEAR",
+         "BEAR",
+         "BOAR",
+         "BOOR",
+         "POOR",
          "POOP"
         ]
        },
@@ -9162,7 +9174,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "SODS"
+         "HEAR"
         ]
        },
        {
@@ -9171,34 +9183,29 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "SODS"
+         "HEAR"
         ]
        }
       ]
      }
     },
     {
-     "start": "SEEN",
+     "start": "MOWS",
      "ops": [
       {
        "p": 1,
        "t": "word",
-       "word": "PEEN"
+       "word": "BOWS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "PEEP"
+       "word": "BOOS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "PREP"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "PROP"
+       "word": "BOOP"
       },
       {
        "p": 1,
@@ -9217,11 +9224,10 @@
        1
       ],
       "shortest": [
-       "SEEN",
-       "SEEP",
-       "PEEP",
-       "PREP",
-       "PROP",
+       "MOWS",
+       "MOOS",
+       "BOOS",
+       "BOOP",
        "POOP"
       ],
       "target": 2,
@@ -9233,20 +9239,19 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "SEEN"
+         "MOWS"
         ]
        },
        {
         "score": 2,
         "roundPoints": 1,
         "status": "finished",
-        "count": 5,
+        "count": 4,
         "path": [
-         "SEEN",
-         "PEEN",
-         "PEEP",
-         "PREP",
-         "PROP",
+         "MOWS",
+         "BOWS",
+         "BOOS",
+         "BOOP",
          "POOP"
         ]
        },
@@ -9256,7 +9261,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "SEEN"
+         "MOWS"
         ]
        }
       ]
@@ -9269,7 +9274,7 @@
      "solved": 2,
      "perfect": 0,
      "firsts": 2,
-     "words": 13,
+     "words": 15,
      "over": 10,
      "pover": 4
     },
@@ -9287,7 +9292,7 @@
      "solved": 1,
      "perfect": 1,
      "firsts": 0,
-     "words": 5,
+     "words": 6,
      "over": 12,
      "pover": 0
     }
@@ -9308,22 +9313,22 @@
    "lobbyTarget": 5,
    "rounds": [
     {
-     "start": "WEIR",
+     "start": "CLEF",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "WHIR"
+       "word": "CHEF"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "WHIP"
+       "word": "CHEW"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "CHIP"
+       "word": "CHOW"
       },
       {
        "p": 0,
@@ -9343,27 +9348,27 @@
       {
        "p": 1,
        "t": "word",
-       "word": "HEIR"
+       "word": "CHEF"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "WEIR"
+       "word": "CLEF"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "WHIR"
+       "word": "CHEF"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "WHIP"
+       "word": "CHEW"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHIP"
+       "word": "CHOW"
       },
       {
        "p": 1,
@@ -9387,12 +9392,12 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "WEIR",
-       "WEAR",
-       "BEAR",
-       "BOAR",
-       "BOOR",
-       "BOOP",
+       "CLEF",
+       "CHEF",
+       "CHEW",
+       "CHOW",
+       "CHOP",
+       "COOP",
        "POOP"
       ],
       "target": 5,
@@ -9404,10 +9409,10 @@
         "status": "finished",
         "count": 6,
         "path": [
-         "WEIR",
-         "WHIR",
-         "WHIP",
-         "CHIP",
+         "CLEF",
+         "CHEF",
+         "CHEW",
+         "CHOW",
          "CHOP",
          "COOP",
          "POOP"
@@ -9419,12 +9424,12 @@
         "status": "finished",
         "count": 8,
         "path": [
-         "WEIR",
-         "HEIR",
-         "WEIR",
-         "WHIR",
-         "WHIP",
-         "CHIP",
+         "CLEF",
+         "CHEF",
+         "CLEF",
+         "CHEF",
+         "CHEW",
+         "CHOW",
          "CHOP",
          "COOP",
          "POOP"
@@ -9434,7 +9439,7 @@
      }
     },
     {
-     "start": "SWUM",
+     "start": "WAVY",
      "ops": [
       {
        "p": 0,
@@ -9443,27 +9448,32 @@
       {
        "p": 1,
        "t": "word",
-       "word": "SLUM"
+       "word": "WARY"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "GLUM"
+       "word": "WARD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "GLOM"
+       "word": "WORD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "GLOP"
+       "word": "WOOD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "PLOP"
+       "word": "GOOD"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "GOOP"
       },
       {
        "p": 1,
@@ -9477,38 +9487,40 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "SWUM",
-       "SLUM",
-       "GLUM",
-       "GLOM",
-       "GLOP",
-       "GOOP",
+       "WAVY",
+       "WARY",
+       "WARN",
+       "WORN",
+       "BORN",
+       "BOON",
+       "BOOP",
        "POOP"
       ],
       "target": 5,
       "first": null,
       "players": [
        {
-        "score": 17,
-        "roundPoints": 11,
+        "score": 18,
+        "roundPoints": 12,
         "status": "gaveup",
         "count": 0,
         "path": [
-         "SWUM"
+         "WAVY"
         ]
        },
        {
-        "score": 14,
-        "roundPoints": 6,
+        "score": 15,
+        "roundPoints": 7,
         "status": "finished",
-        "count": 6,
+        "count": 7,
         "path": [
-         "SWUM",
-         "SLUM",
-         "GLUM",
-         "GLOM",
-         "GLOP",
-         "PLOP",
+         "WAVY",
+         "WARY",
+         "WARD",
+         "WORD",
+         "WOOD",
+         "GOOD",
+         "GOOP",
          "POOP"
         ]
        }
@@ -9516,47 +9528,37 @@
      }
     },
     {
-     "start": "UNIS",
+     "start": "DARK",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "UNIT"
+       "word": "BARK"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "UNIS"
+       "word": "DARK"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "UNIT"
+       "word": "DORK"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "SNIT"
+       "word": "CORK"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "SLIT"
+       "word": "COOK"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "SLOT"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "PLOT"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "PLOP"
+       "word": "COOP"
       },
       {
        "p": 0,
@@ -9576,43 +9578,39 @@
        1
       ],
       "shortest": [
-       "UNIS",
-       "UNIT",
-       "SNIT",
-       "SNOT",
-       "SOOT",
-       "BOOT",
-       "BOOP",
+       "DARK",
+       "DORK",
+       "CORK",
+       "COOK",
+       "COOP",
        "POOP"
       ],
       "target": 5,
       "first": null,
       "players": [
        {
-        "score": 26,
-        "roundPoints": 9,
+        "score": 25,
+        "roundPoints": 7,
         "status": "finished",
-        "count": 9,
+        "count": 7,
         "path": [
-         "UNIS",
-         "UNIT",
-         "UNIS",
-         "UNIT",
-         "SNIT",
-         "SLIT",
-         "SLOT",
-         "PLOT",
-         "PLOP",
+         "DARK",
+         "BARK",
+         "DARK",
+         "DORK",
+         "CORK",
+         "COOK",
+         "COOP",
          "POOP"
         ]
        },
        {
-        "score": 26,
-        "roundPoints": 12,
+        "score": 25,
+        "roundPoints": 10,
         "status": "gaveup",
         "count": 0,
         "path": [
-         "UNIS"
+         "DARK"
         ]
        }
       ]
@@ -9625,7 +9623,7 @@
      "solved": 2,
      "perfect": 1,
      "firsts": 2,
-     "words": 15,
+     "words": 13,
      "over": 8,
      "pover": 2
     },
@@ -9634,7 +9632,7 @@
      "solved": 2,
      "perfect": 1,
      "firsts": 1,
-     "words": 14,
+     "words": 15,
      "over": 8,
      "pover": 2
     }
@@ -9655,32 +9653,22 @@
    "lobbyTarget": 4,
    "rounds": [
     {
-     "start": "SCUM",
+     "start": "COIF",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "SLUM"
+       "word": "COIL"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "GLUM"
+       "word": "COOL"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "GLOM"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "GLOP"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "PLOP"
+       "word": "POOL"
       },
       {
        "p": 0,
@@ -9698,32 +9686,28 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "SCUM",
-       "SLUM",
-       "GLUM",
-       "GLOM",
-       "GLOP",
-       "GOOP",
+       "COIF",
+       "COIL",
+       "COOL",
+       "COOP",
        "POOP"
       ],
       "target": 4,
       "first": {
        "p": 0,
-       "len": 6
+       "len": 4
       },
       "players": [
        {
         "score": 2,
         "roundPoints": 2,
         "status": "finished",
-        "count": 6,
+        "count": 4,
         "path": [
-         "SCUM",
-         "SLUM",
-         "GLUM",
-         "GLOM",
-         "GLOP",
-         "PLOP",
+         "COIF",
+         "COIL",
+         "COOL",
+         "POOL",
          "POOP"
         ]
        },
@@ -9733,39 +9717,49 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "SCUM"
+         "COIF"
         ]
        }
       ]
      }
     },
     {
-     "start": "PALM",
+     "start": "WEND",
      "ops": [
       {
        "p": 1,
        "t": "word",
-       "word": "BALM"
+       "word": "BEND"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "PALM"
+       "word": "WEND"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "PALL"
+       "word": "BEND"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "POLL"
+       "word": "BOND"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "POOL"
+       "word": "BONK"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "BOOK"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "BOOP"
       },
       {
        "p": 1,
@@ -9782,16 +9776,18 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "PALM",
-       "PALL",
-       "POLL",
-       "POOL",
+       "WEND",
+       "BEND",
+       "BOND",
+       "BONK",
+       "BOOK",
+       "BOOP",
        "POOP"
       ],
       "target": 4,
       "first": {
        "p": 1,
-       "len": 6
+       "len": 8
       },
       "players": [
        {
@@ -9800,21 +9796,23 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "PALM"
+         "WEND"
         ]
        },
        {
         "score": 2,
         "roundPoints": 2,
         "status": "finished",
-        "count": 6,
+        "count": 8,
         "path": [
-         "PALM",
-         "BALM",
-         "PALM",
-         "PALL",
-         "POLL",
-         "POOL",
+         "WEND",
+         "BEND",
+         "WEND",
+         "BEND",
+         "BOND",
+         "BONK",
+         "BOOK",
+         "BOOP",
          "POOP"
         ]
        }
@@ -9838,32 +9836,27 @@
    "lobbyTarget": 2,
    "rounds": [
     {
-     "start": "BEEP",
+     "start": "PLAN",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "DEEP"
+       "word": "CLAN"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "BEEP"
+       "word": "PLAN"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "PEEP"
+       "word": "PLAP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "PREP"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "PROP"
+       "word": "PLOP"
       },
       {
        "p": 0,
@@ -9873,17 +9866,12 @@
       {
        "p": 1,
        "t": "word",
-       "word": "PEEP"
+       "word": "PLAP"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "PREP"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "PROP"
+       "word": "PLOP"
       },
       {
        "p": 1,
@@ -9893,17 +9881,12 @@
       {
        "p": 2,
        "t": "word",
-       "word": "PEEP"
+       "word": "PLAP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "PREP"
-      },
-      {
-       "p": 2,
-       "t": "word",
-       "word": "PROP"
+       "word": "PLOP"
       },
       {
        "p": 2,
@@ -9917,30 +9900,28 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "BEEP",
-       "PEEP",
-       "PREP",
-       "PROP",
+       "PLAN",
+       "PLAP",
+       "PLOP",
        "POOP"
       ],
       "target": 2,
       "first": {
        "p": 0,
-       "len": 6
+       "len": 5
       },
       "players": [
        {
         "score": 0,
         "roundPoints": 0,
         "status": "finished",
-        "count": 6,
+        "count": 5,
         "path": [
-         "BEEP",
-         "DEEP",
-         "BEEP",
-         "PEEP",
-         "PREP",
-         "PROP",
+         "PLAN",
+         "CLAN",
+         "PLAN",
+         "PLAP",
+         "PLOP",
          "POOP"
         ]
        },
@@ -9948,12 +9929,11 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 4,
+        "count": 3,
         "path": [
-         "BEEP",
-         "PEEP",
-         "PREP",
-         "PROP",
+         "PLAN",
+         "PLAP",
+         "PLOP",
          "POOP"
         ]
        },
@@ -9961,12 +9941,11 @@
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 4,
+        "count": 3,
         "path": [
-         "BEEP",
-         "PEEP",
-         "PREP",
-         "PROP",
+         "PLAN",
+         "PLAP",
+         "PLOP",
          "POOP"
         ]
        }
@@ -9974,22 +9953,32 @@
      }
     },
     {
-     "start": "CHIT",
+     "start": "GIFS",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "CHIP"
+       "word": "GIBS"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "CHOP"
+       "word": "BIBS"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "COOP"
+       "word": "BOBS"
+      },
+      {
+       "p": 0,
+       "t": "word",
+       "word": "BOOS"
+      },
+      {
+       "p": 0,
+       "t": "word",
+       "word": "BOOP"
       },
       {
        "p": 0,
@@ -9999,27 +9988,37 @@
       {
        "p": 1,
        "t": "word",
-       "word": "SHIT"
+       "word": "GIBS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHIT"
+       "word": "GIFS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHIP"
+       "word": "GIBS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "CHOP"
+       "word": "BIBS"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "COOP"
+       "word": "BOBS"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "BOOS"
+      },
+      {
+       "p": 1,
+       "t": "word",
+       "word": "BOOP"
       },
       {
        "p": 1,
@@ -10037,28 +10036,32 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "CHIT",
-       "CHIP",
-       "CHOP",
-       "COOP",
+       "GIFS",
+       "GIBS",
+       "GOBS",
+       "BOBS",
+       "BOOS",
+       "BOOP",
        "POOP"
       ],
       "target": 2,
       "first": {
        "p": 0,
-       "len": 4
+       "len": 6
       },
       "players": [
        {
         "score": 1,
         "roundPoints": 1,
         "status": "finished",
-        "count": 4,
+        "count": 6,
         "path": [
-         "CHIT",
-         "CHIP",
-         "CHOP",
-         "COOP",
+         "GIFS",
+         "GIBS",
+         "BIBS",
+         "BOBS",
+         "BOOS",
+         "BOOP",
          "POOP"
         ]
        },
@@ -10066,14 +10069,16 @@
         "score": 1,
         "roundPoints": 0,
         "status": "finished",
-        "count": 6,
+        "count": 8,
         "path": [
-         "CHIT",
-         "SHIT",
-         "CHIT",
-         "CHIP",
-         "CHOP",
-         "COOP",
+         "GIFS",
+         "GIBS",
+         "GIFS",
+         "GIBS",
+         "BIBS",
+         "BOBS",
+         "BOOS",
+         "BOOP",
          "POOP"
         ]
        },
@@ -10083,39 +10088,29 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "CHIT"
+         "GIFS"
         ]
        }
       ]
      }
     },
     {
-     "start": "BEDS",
+     "start": "COUP",
      "ops": [
       {
        "p": 2,
        "t": "word",
-       "word": "MEDS"
+       "word": "SOUP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "BEDS"
+       "word": "COUP"
       },
       {
        "p": 2,
        "t": "word",
-       "word": "BODS"
-      },
-      {
-       "p": 2,
-       "t": "word",
-       "word": "BOOS"
-      },
-      {
-       "p": 2,
-       "t": "word",
-       "word": "BOOP"
+       "word": "COOP"
       },
       {
        "p": 2,
@@ -10125,27 +10120,17 @@
       {
        "p": 1,
        "t": "word",
-       "word": "MEDS"
+       "word": "SOUP"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "BEDS"
+       "word": "COUP"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "BODS"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BOOS"
-      },
-      {
-       "p": 1,
-       "t": "word",
-       "word": "BOOP"
+       "word": "COOP"
       },
       {
        "p": 1,
@@ -10165,16 +10150,14 @@
        2
       ],
       "shortest": [
-       "BEDS",
-       "BODS",
-       "BOOS",
-       "BOOP",
+       "COUP",
+       "COOP",
        "POOP"
       ],
       "target": 2,
       "first": {
        "p": 2,
-       "len": 6
+       "len": 4
       },
       "players": [
        {
@@ -10183,21 +10166,19 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "BEDS"
+         "COUP"
         ]
        },
        {
         "score": 1,
         "roundPoints": 0,
         "status": "finished",
-        "count": 6,
+        "count": 4,
         "path": [
-         "BEDS",
-         "MEDS",
-         "BEDS",
-         "BODS",
-         "BOOS",
-         "BOOP",
+         "COUP",
+         "SOUP",
+         "COUP",
+         "COOP",
          "POOP"
         ]
        },
@@ -10205,14 +10186,12 @@
         "score": 2,
         "roundPoints": 1,
         "status": "finished",
-        "count": 6,
+        "count": 4,
         "path": [
-         "BEDS",
-         "MEDS",
-         "BEDS",
-         "BODS",
-         "BOOS",
-         "BOOP",
+         "COUP",
+         "SOUP",
+         "COUP",
+         "COOP",
          "POOP"
         ]
        }
@@ -10226,7 +10205,7 @@
      "solved": 2,
      "perfect": 1,
      "firsts": 2,
-     "words": 10,
+     "words": 11,
      "over": 8,
      "pover": 2
     },
@@ -10235,7 +10214,7 @@
      "solved": 3,
      "perfect": 1,
      "firsts": 0,
-     "words": 16,
+     "words": 15,
      "over": 4,
      "pover": 4
     },
@@ -10244,7 +10223,7 @@
      "solved": 2,
      "perfect": 1,
      "firsts": 1,
-     "words": 10,
+     "words": 7,
      "over": 8,
      "pover": 2
     }
@@ -10265,12 +10244,12 @@
    "lobbyTarget": 3,
    "rounds": [
     {
-     "start": "ALAS",
+     "start": "NARC",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "ALBS"
+       "word": "NARY"
       },
       {
        "p": 0,
@@ -10279,37 +10258,32 @@
       {
        "p": 0,
        "t": "word",
-       "word": "ALMS"
+       "word": "WARY"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "AIMS"
+       "word": "WARD"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "DIMS"
+       "word": "WORD"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "DOMS"
+       "word": "WOOD"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "DOME"
+       "word": "GOOD"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "POME"
-      },
-      {
-       "p": 0,
-       "t": "word",
-       "word": "POMP"
+       "word": "GOOP"
       },
       {
        "p": 0,
@@ -10319,37 +10293,37 @@
       {
        "p": 1,
        "t": "word",
-       "word": "ALMS"
+       "word": "NARY"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "AIMS"
+       "word": "WARY"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "DIMS"
+       "word": "WARD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "DOMS"
+       "word": "WORD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "DOME"
+       "word": "WOOD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "POME"
+       "word": "GOOD"
       },
       {
        "p": 1,
        "t": "word",
-       "word": "POMP"
+       "word": "GOOP"
       },
       {
        "p": 1,
@@ -10363,13 +10337,13 @@
       "gameOver": false,
       "winners": [],
       "shortest": [
-       "ALAS",
-       "ALMS",
-       "AIMS",
-       "AIDS",
-       "BIDS",
-       "BODS",
-       "BOOS",
+       "NARC",
+       "NARY",
+       "WARY",
+       "WARN",
+       "WORN",
+       "BORN",
+       "BOON",
        "BOOP",
        "POOP"
       ],
@@ -10380,17 +10354,16 @@
         "score": 2,
         "roundPoints": 2,
         "status": "finished",
-        "count": 9,
+        "count": 8,
         "path": [
-         "ALAS",
-         "ALBS",
-         "ALMS",
-         "AIMS",
-         "DIMS",
-         "DOMS",
-         "DOME",
-         "POME",
-         "POMP",
+         "NARC",
+         "NARY",
+         "WARY",
+         "WARD",
+         "WORD",
+         "WOOD",
+         "GOOD",
+         "GOOP",
          "POOP"
         ]
        },
@@ -10400,14 +10373,14 @@
         "status": "finished",
         "count": 8,
         "path": [
-         "ALAS",
-         "ALMS",
-         "AIMS",
-         "DIMS",
-         "DOMS",
-         "DOME",
-         "POME",
-         "POMP",
+         "NARC",
+         "NARY",
+         "WARY",
+         "WARD",
+         "WORD",
+         "WOOD",
+         "GOOD",
+         "GOOP",
          "POOP"
         ]
        }
@@ -10431,12 +10404,12 @@
    "lobbyTarget": 5,
    "rounds": [
     {
-     "start": "LASH",
+     "start": "WHAM",
      "ops": [
       {
        "p": 0,
        "t": "word",
-       "word": "BASH"
+       "word": "SHAM"
       },
       {
        "p": 0,
@@ -10445,22 +10418,22 @@
       {
        "p": 0,
        "t": "word",
-       "word": "LAST"
+       "word": "WHAP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "LOST"
+       "word": "CHAP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "LOOT"
+       "word": "CHOP"
       },
       {
        "p": 0,
        "t": "word",
-       "word": "LOOP"
+       "word": "COOP"
       },
       {
        "p": 0,
@@ -10480,11 +10453,11 @@
        0
       ],
       "shortest": [
-       "LASH",
-       "LAST",
-       "LOST",
-       "LOOT",
-       "LOOP",
+       "WHAM",
+       "WHAP",
+       "CHAP",
+       "CHOP",
+       "COOP",
        "POOP"
       ],
       "target": 5,
@@ -10496,11 +10469,11 @@
         "status": "finished",
         "count": 5,
         "path": [
-         "LASH",
-         "LAST",
-         "LOST",
-         "LOOT",
-         "LOOP",
+         "WHAM",
+         "WHAP",
+         "CHAP",
+         "CHOP",
+         "COOP",
          "POOP"
         ]
        },
@@ -10510,7 +10483,7 @@
         "status": "gaveup",
         "count": 0,
         "path": [
-         "LASH"
+         "WHAM"
         ]
        }
       ]

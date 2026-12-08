@@ -1,0 +1,39 @@
+# Publishes the Roblox version of Poople Party on every push to main, from the same files the website uses.
+name: Roblox
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+env:
+  UNIVERSE_ID: "10782528990"
+  PLACE_ID: "134589951467196"
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Install Rojo and Lune
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.7.1/rojo-7.7.1-linux-x86_64.zip
+          curl -fsSL -o lune.zip https://github.com/lune-org/lune/releases/download/v0.11.2/lune-0.11.2-linux-x86_64.zip
+          unzip -o rojo.zip -d "$HOME/bin" && unzip -o lune.zip -d "$HOME/bin"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Regenerate Roblox data and test vectors from the website
+        run: node tools/build-roblox.js && node tools/roblox-vectors.js
+      - run: npm test
+      - name: Check the Luau rules against the website's behaviour
+        run: lune run roblox/tests/run.luau
+      - run: rojo build roblox/default.project.json -o poople.rbxl
+      - name: Publish
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: |
+          if [ -z "$ROBLOX_API_KEY" ]; then echo "::error::ROBLOX_API_KEY secret is not set"; exit 1; fi
+          curl -fsS -X POST "https://apis.roblox.com/universes/v1/$UNIVERSE_ID/places/$PLACE_ID/versions?versionType=Published" \
+            -H "x-api-key: $ROBLOX_API_KEY" -H "Content-Type: application/octet-stream" --data-binary @poople.rbxl
