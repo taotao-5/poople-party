@@ -3,7 +3,7 @@
   const TARGET = 'POOP';
   const COLORS = { BOOP: '#e6194b', COOP: '#f58231', GOOP: '#3cb44b', HOOP: '#4363d8', LOOP: '#911eb4', PLOP: '#42d4f4', POMP: '#f032e6', POOF: '#a9d62f', POOL: '#469990', POOR: '#e0b800', PROP: '#000075' };
   const TIE3 = '#9a9aa0', OFF = '#d6d6dc', BROWN = '#7a4524';
-  const st = { fam: '', hideIso: false, hideOff: false, labels: 'auto', color: 'family', max: 11, ties: false, q: '', cam: null };
+  const st = { fam: '', hideIso: false, hideOff: false, labels: 'auto', color: 'family', size: 'deg', max: 11, ties: false, q: '', cam: null };
   let data = null, env = null, N = [], E = [], byWord = new Map(), cv = null, ctx = null, hover = null, raf = 0, pathSet = null, pathEdges = null, ro = null;
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b) => { const x = rgb(a), y = rgb(b); return `rgb(${x.map((v, i) => Math.round((v + y[i]) / 2)).join(',')})`; };
@@ -16,11 +16,20 @@
     const fam = w => { if (!fams.has(w)) fams.set(w, env.DIST.get(w) === 1 ? [w] : [...new Set(env.closer(w).flatMap(fam))].sort()); return fams.get(w); };
     data.info = new Map(words.map(w => { const d = env.DIST.get(w), f = d > 0 ? fam(w) : []; return [w, { w, nb: nb(w), d, f }]; }));
     for (const n of data.info.values()) {
-      n.deg = n.nb.length; n.r = n.w === TARGET ? 110 : 3 + 0.8 * n.deg; // keep in sync with tools/build-graph.js
+      n.deg = n.nb.length; n.rd = n.w === TARGET ? 110 : 3 + 0.8 * n.deg; // keep in sync with tools/build-graph.js
       n.cf = n.w === TARGET ? BROWN : n.d == null ? OFF : n.f.length === 1 ? COLORS[n.f[0]] || TIE3 : n.f.length === 2 ? mix(COLORS[n.f[0]] || TIE3, COLORS[n.f[1]] || TIE3) : TIE3;
       n.cd = n.w === TARGET ? BROWN : n.d == null ? OFF : `hsl(${(n.d - 1) * 29}, 72%, 48%)`;
     }
+    // Lines through a word: shortest lines to POOP from any start word that pass through it (its own included).
+    const reach = [...data.info.values()].filter(n => n.d != null).sort((a, b) => a.d - b.d), down = new Map([[TARGET, 1]]), up = new Map();
+    for (const n of reach) if (n.d) down.set(n.w, n.nb.reduce((a, y) => a + (env.DIST.get(y) === n.d - 1 ? down.get(y) : 0), 0));
+    for (const n of reach.reverse()) up.set(n.w, n.nb.reduce((a, y) => a + (env.DIST.get(y) === n.d + 1 ? up.get(y) : 0), 1));
+    for (const n of reach) n.lines = n.w === TARGET ? up.get(TARGET) - 1 : up.get(n.w) * down.get(n.w);
+    const top = Math.max(...reach.map(n => (n.w === TARGET ? 0 : n.lines)));
+    for (const n of data.info.values()) n.rl = n.w === TARGET ? 110 : 3 + 30 * Math.pow((n.lines || 0) / top, 0.3);
+    resize();
   }
+  function resize() { for (const n of data.info.values()) n.r = st.size === 'lines' ? n.rl : n.rd; }
   // Nodes and links of the chosen view, after the visibility options.
   function build(fit) {
     const src = st.fam && data.fams[st.fam], ids = src ? src.i : data.words.map((_, i) => i), pos = src ? src.p : data.all;
@@ -110,7 +119,7 @@
     if (!hover) { el.hidden = true; return; }
     const n = hover.n;
     el.hidden = false;
-    el.innerHTML = `<b>${n.w}</b> · ${n.deg} connection${n.deg === 1 ? '' : 's'} · ${n.w === TARGET ? 'the target' : n.d == null ? 'cannot reach POOP' : `${n.d} step${n.d === 1 ? '' : 's'} from POOP`}${n.f.length ? ` · ${n.f.length > 1 ? 'tie: ' : ''}${n.f.join(', ')}` : ''}`;
+    el.innerHTML = `<b>${n.w}</b> · ${n.deg} connection${n.deg === 1 ? '' : 's'} · ${n.lines != null ? `${n.lines.toLocaleString()} line${n.lines === 1 ? '' : 's'} · ` : ''}${n.w === TARGET ? 'the target' : n.d == null ? 'cannot reach POOP' : `${n.d} step${n.d === 1 ? '' : 's'} from POOP`}${n.f.length ? ` · ${n.f.length > 1 ? 'tie: ' : ''}${n.f.join(', ')}` : ''}`;
   }
   function legend() {
     const sw = (c, t) => `<span><i style="background:${c}"></i>${t}</span>`;
@@ -122,6 +131,7 @@
     const groups = Object.entries(env.endgames).map(([g, G]) => `<optgroup label="${g} families">${Object.entries(G.families).map(([k, f]) => opt(f.root, g === 'NP' ? `${k} (${f.root})` : k, st.fam)).join('')}</optgroup>`).join('');
     return `<h3>View</h3>
       <label class="gfield">Family<select id="g-fam" class="input">${opt('', 'All words', st.fam)}${groups}</select></label>
+      <label class="gfield">Size by<select id="g-size" class="input">${opt('deg', 'Total connections', st.size)}${opt('lines', 'Total lines', st.size)}</select></label>
       <label class="gfield">Colour by<select id="g-color" class="input">${opt('family', 'Family', st.color)}${opt('steps', 'Steps from POOP', st.color)}</select></label>
       <label class="gfield">Word labels<select id="g-labels" class="input">${opt('auto', 'Automatic', st.labels)}${opt('all', 'All', st.labels)}${opt('none', 'None', st.labels)}</select></label>
       <label class="gfield"><span>Within <b id="g-maxv">${st.max}</b> steps of POOP</span><input type="range" id="g-max" min="1" max="11" value="${st.max}"></label>
@@ -138,6 +148,7 @@
     sideEl.onchange = sideEl.oninput = e => {
       const t = e.target; e.stopPropagation();
       if (t.id === 'g-fam') { st.fam = t.value; build(true); }
+      else if (t.id === 'g-size') { st.size = t.value; resize(); N.sort((a, b) => a.n.r - b.n.r); draw(); }
       else if (t.id === 'g-color') { st.color = t.value; document.getElementById('g-legend').innerHTML = legend(); draw(); }
       else if (t.id === 'g-labels') { st.labels = t.value; draw(); }
       else if (t.id === 'g-max') { st.max = +t.value; document.getElementById('g-maxv').textContent = st.max; build(false); }
