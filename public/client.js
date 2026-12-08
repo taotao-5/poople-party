@@ -615,8 +615,8 @@
       <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
-        <label class="label" for="name">Username</label>
-        <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(PA.name() || name)}" ${PA.name() ? 'disabled title="Signed in. Change your username from the account button."' : ''}>
+        <label class="label" for="name">Display Name</label>
+        <input class="input" id="name" maxlength="16" placeholder="Enter a display name" value="${esc(PA.name() || name)}" ${PA.name() ? 'disabled title="Signed in. Change your username from the account button."' : ''}>
         ${linkCode ? `<div class="invite">You've been invited to lobby <b>${linkCode}</b></div><button class="btn primary" id="join">Join lobby ${linkCode}</button><input type="hidden" id="code" value="${linkCode}"><button class="btn" id="nolink">Create my own lobby instead</button>` : `<button class="btn primary" id="create">Create lobby</button>
         <div class="divider"></div>
         <label class="label" for="code">Join a lobby</label>
@@ -829,7 +829,7 @@
     if (S || ws) return;
     name = PA.name() || document.getElementById('name').value.trim();
     const code = pick || document.getElementById('code').value.trim().toUpperCase();
-    if (!name) { error = 'Enter a username first'; return render(); }
+    if (!name) { error = 'Enter a display name first'; return render(); }
     if (kind === 'join' && code.length !== 4) { error = 'Enter a 4-letter lobby code'; return render(); }
     if (!PA.name()) localStorage.setItem('poople-name', name);
     error = '';

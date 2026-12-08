@@ -71,7 +71,7 @@ ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].
       ['What is Poople?', 'Poople is a word ladder game. You start from a four-letter word and change one letter at a time, making a valid word at every step, until you reach the word POOP.'],
       ['Is Poople Party free?', 'Yes. Poople Party is free to play in a web browser, with no account, download or sign-up.'],
       ['How many players can play Poople Party?', 'A lobby holds up to 8 players. You can also play alone in the daily Poople or the Poople Dojo.'],
-      ['How do I play Poople with friends?', 'Open the Play page, enter a username and create a lobby. Share the invite link or the four-letter lobby code, and start the game once everyone has joined.'],
+      ['How do I play Poople with friends?', 'Open the Play page, enter a display name and create a lobby. Share the invite link or the four-letter lobby code, and start the game once everyone has joined.'],
       ['Can every word reach POOP?', `No. Of the ${WORDS.size.toLocaleString('en-US')} valid four-letter words, ${reach.length.toLocaleString('en-US')} can reach POOP. Start words are only picked from those. The furthest word is ${Math.max(...DIST.values())} steps away.`],
       ['Is there a Poople solver?', 'Yes. The Poople solver shows how many steps any word is from POOP and lists every shortest line.'],
       ['Is there a daily Poople?', 'Yes. The daily Poople gives everyone the same start word each day and tracks your streak.'],
@@ -87,7 +87,7 @@ ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].
 <div class="slines"><div class="sline">${ex.map((x, i) => (i ? link(x) : `<span>${x}</span>`)).join('<i>→</i>')}</div></div>
 <p>That is ${plural(ex.length - 1, 'step')}, the shortest possible for ${ex[0]}. See <a href="/solve/${ex[0].toLowerCase()}">every shortest line from ${ex[0]}</a>.</p>
 <h2>Playing with friends</h2>
-<p>On the <a href="/play">Play page</a>, enter a username and create a lobby, then share the invite link or the four-letter lobby code. Up to 8 players get the same start word after a countdown. The host picks the game mode, time limits, rounds and whether undo is allowed. Once you finish or give up you can watch the other boards live.</p>
+<p>On the <a href="/play">Play page</a>, enter a display name and create a lobby, then share the invite link or the four-letter lobby code. Up to 8 players get the same start word after a countdown. The host picks the game mode, time limits, rounds and whether undo is allowed. Once you finish or give up you can watch the other boards live.</p>
 <h2>Game modes</h2>
 <ul><li><b>Fastest wins:</b> the first player to reach POOP wins the round and scores 1 point.</li>
 <li><b>Fastest ranked:</b> everyone races to POOP. With n players, 1st scores n, 2nd scores n-1, and so on.</li>
