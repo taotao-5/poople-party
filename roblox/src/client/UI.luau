@@ -26,7 +26,9 @@ function UI.new(class, props, children)
 		for i = 1, table.maxn(children) do
 			local c = children[i]
 			if c then
-				c.LayoutOrder = if c:IsA("GuiObject") and c.LayoutOrder == 0 then i else (if c:IsA("GuiObject") then c.LayoutOrder else 0)
+				if c:IsA("GuiObject") and c.LayoutOrder == 0 then
+					c.LayoutOrder = i
+				end
 				c.Parent = o
 			end
 		end
