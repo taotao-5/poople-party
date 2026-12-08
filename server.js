@@ -460,7 +460,13 @@ const server = http.createServer((req, res) => {
 
 // Render's free plan puts an idle service to sleep, and the first request after that waits about a minute.
 // Search engines read that as an unreachable robots.txt and stop crawling, so the server requests itself to stay awake.
-if (process.env.RENDER_EXTERNAL_URL && typeof fetch === 'function') setInterval(() => { fetch(process.env.RENDER_EXTERNAL_URL + '/healthz').catch(() => {}); }, 10 * 60 * 1000).unref();
+if (process.env.RENDER_EXTERNAL_URL && typeof fetch === 'function') {
+  const target = process.env.RENDER_EXTERNAL_URL + '/healthz';
+  let pings = 0;
+  const ping = () => fetch(target).then(r => { if (!pings++ || r.status !== 200) console.log('Keep-awake ping', target, r.status); }, e => console.log('Keep-awake ping failed', target, e.message));
+  setTimeout(ping, 30000).unref();
+  setInterval(ping, 10 * 60 * 1000).unref();
+} else console.log('Keep-awake ping is off');
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 wss.on('connection', ws => {
