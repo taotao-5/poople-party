@@ -77,7 +77,7 @@
   }
   const C = dojo.custom = Object.assign({ sel: {}, min: 1, max: MAXD, undo: true }, dojo.custom);
   dojo.rnd.custom = true;
-  const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); } catch {} };
+  const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); PA.changed(); } catch {} };
   const LONG = 8, OPEN = 4, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
   const SETNAMES = {
     roots: 'Roots', bigames: 'Bigames', trigames: 'Trigames', quadgames: 'Quadgames', oo: 'OO words',
@@ -144,7 +144,7 @@
   const DAY0 = Date.UTC(2026, 11, 8);
   let D = null, dstore = {};
   try { dstore = JSON.parse(localStorage.getItem('poople-daily')) || {}; } catch {}
-  const saveDaily = () => { try { localStorage.setItem('poople-daily', JSON.stringify(dstore)); } catch {} };
+  const saveDaily = () => { try { localStorage.setItem('poople-daily', JSON.stringify(dstore)); PA.changed(); } catch {} };
   const dayNo = () => { const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date()).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - DAY0) / 864e5) + 1; };
   function dailyWord(n) {
     const pool = STARTS.filter(w => DIST.get(w) >= 4 && DIST.get(w) <= 7).sort(), gcd = (a, b) => (b ? gcd(b, a % b) : a);
@@ -592,7 +592,7 @@
     const [act, wait] = sorted();
     const row = p => `<div class="srow ${p.id === S.you ? 'me' : ''} ${p.waiting ? 'waiting' : ''}">
       <div class="score">${p.waiting ? '–' : p.score}</div>
-      <div class="sinfo"><div class="sname">${esc(p.name)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="sinfo"><div class="sname">${esc(p.name)}${p.acct ? VERIFIED : ''}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
       <div class="sstat">${statusText(p)}</div></div>${kickBtn(p)}</div>`;
     return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}${leaveBtn()}</div>`;
   }
@@ -612,11 +612,11 @@
       <div class="boxes three"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a>
       <a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
       <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
-      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div></div>`;
+      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a><a href="/privacy">Privacy</a></div></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
         <label class="label" for="name">Username</label>
-        <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(name)}">
+        <input class="input" id="name" maxlength="16" placeholder="Enter a username" value="${esc(PA.name() || name)}" ${PA.name() ? 'disabled title="Signed in. Change your username from the account button."' : ''}>
         ${linkCode ? `<div class="invite">You've been invited to lobby <b>${linkCode}</b></div><button class="btn primary" id="join">Join lobby ${linkCode}</button><input type="hidden" id="code" value="${linkCode}"><button class="btn" id="nolink">Create my own lobby instead</button>` : `<button class="btn primary" id="create">Create lobby</button>
         <div class="divider"></div>
         <label class="label" for="code">Join a lobby</label>
@@ -663,7 +663,7 @@
       <div class="code" id="copy" title="Click to copy">${S.code}</div>
       <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button></div>
       <div class="lname"><b>${esc(S.settings.name || `${(S.players.find(q => q.id === S.hostId) || p).name}'s lobby`)}</b><span class="pill ${S.settings.public ? 'on' : ''}">${S.settings.public ? 'Public' : 'Private'}</span></div>
-      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${q.acct ? VERIFIED : ''}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span>${kickBtn(q)}</div>`).join('')}</div>
       <div class="summary">${esc(summary())}</div>
       <div class="row" style="margin-top:22px">
@@ -790,6 +790,7 @@
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
+    document.body.classList.toggle('noacct', !!(S || P || D || reconnecting));
     app.innerHTML = D ? daily() : P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
     if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; if (P.view === 'graph') PoopleGraph.mount(document.getElementById('g-root'), { words: WORDS, DIST, closer, endgames: EG, q: P.q }); }
@@ -816,14 +817,18 @@
   }
   let bid = localStorage.getItem('poople-bid');
   if (!bid) { bid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('poople-bid', bid); }
-  function enter(kind, pick) {
-    name = document.getElementById('name').value.trim();
+  PA.onChange(() => { if (!S && !P && !D && !reconnecting) render(); });
+  const VERIFIED = '<span class="vbadge" title="Signed-in account">✓</span>';
+  async function enter(kind, pick) {
+    const auth = await PA.token();
+    if (S || ws) return;
+    name = PA.name() || document.getElementById('name').value.trim();
     const code = pick || document.getElementById('code').value.trim().toUpperCase();
     if (!name) { error = 'Enter a username first'; return render(); }
     if (kind === 'join' && code.length !== 4) { error = 'Enter a 4-letter lobby code'; return render(); }
-    localStorage.setItem('poople-name', name);
+    if (!PA.name()) localStorage.setItem('poople-name', name);
     error = '';
-    connect(kind === 'join' ? { t: 'join', name, code, bid } : { t: 'create', name, bid });
+    connect(kind === 'join' ? { t: 'join', name, code, bid, auth } : { t: 'create', name, bid, auth });
   }
 
   app.addEventListener('click', e => {

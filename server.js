@@ -51,6 +51,18 @@ const MODES = ['fastest', 'ranked', 'shortest', 'golf', 'fts'];
 const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
 
 const lobbies = new Map();
+const ACC = require('./accounts')({
+  lobbyOf(uid) {
+    for (const l of lobbies.values()) if (l.players.some(p => p.uid === uid)) return l.settings.public ? { code: l.code, full: l.players.length >= l.settings.playerLimit } : { private: true };
+    return null;
+  },
+});
+// Saves a finished game to each signed-in player's account. Solo games don't count.
+function recordGame(l, noWin) {
+  const ps = active(l);
+  if (ps.length < 2 && !noWin) return;
+  for (const p of ps) if (p.uid) ACC.addStats(p.uid, { games: 1, wins: !noWin && l.winners.includes(p.id) ? 1 : 0, rounds: p.stats.played, solved: p.stats.solved, perfect: p.stats.perfect, firsts: p.stats.firsts }).catch(e => console.error('stats', e.message));
+}
 let nextId = 1;
 
 function makeCode() {
@@ -82,7 +94,7 @@ function publicLobbies() {
   return out.sort((a, b) => (a.players >= a.limit) - (b.players >= b.limit) || b.players - a.players).slice(0, 100);
 }
 function newPlayer(ws, name, lobby) {
-  return { bid: cleanBid(ws.bid), id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
+  return { bid: cleanBid(ws.bid), uid: ws.uid || null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
@@ -98,7 +110,7 @@ function view(l, me) {
     endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, walkover: !!l.walkover, winners: l.winners,
     shortest: reveal ? l.shortest : null,
     players: l.players.map(p => ({
-      id: p.id, name: p.name, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
+      id: p.id, name: p.name, acct: !!p.uid, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
       path: reveal || spectating || p.id === me.id ? p.path : null,
       roundPoints: reveal ? p.roundPoints : null,
@@ -194,6 +206,7 @@ function endRound(l) {
       if (b >= l.settings.target) { l.gameOver = true; l.winners = ps.filter(p => p.score === b).map(p => p.id); }
     }
   }
+  if (l.gameOver) recordGame(l);
   setTimer(l, ROUND_END_MS, () => (l.gameOver ? endGame(l) : startRound(l)));
   broadcast(l);
 }
@@ -221,6 +234,7 @@ function walkover(l) {
   l.shortest = l.shortest || shortestPath(l.startWord);
   if (!p.path.length) p.path = [l.startWord];
   l.state = 'gameEnd'; l.gameOver = true; l.walkover = true; l.winners = [p.id];
+  recordGame(l, true);
   broadcast(l);
 }
 function attach(ws, l, p) {
@@ -265,8 +279,9 @@ const handlers = {
     const l = lobbies.get(String(m.code || '').toUpperCase().trim());
     if (!l) return send(ws, { t: 'error', msg: 'Lobby not found' });
     ws.bid = m.bid;
-    if (l.banned.has(cleanBid(m.bid))) return send(ws, { t: 'error', msg: 'The host removed you from this lobby' });
+    if (l.banned.has(cleanBid(m.bid)) || (ws.uid && l.banned.has('u:' + ws.uid))) return send(ws, { t: 'error', msg: 'The host removed you from this lobby' });
     if (l.players.length >= l.settings.playerLimit) return send(ws, { t: 'error', msg: 'Lobby is full' });
+    if (ws.uid && l.players.some(q => q.uid === ws.uid)) return send(ws, { t: 'error', msg: 'Your account is already in this lobby' });
     const p = newPlayer(ws, m.name, l);
     if (l.state !== 'lobby') { p.waiting = true; p.status = 'waiting'; }
     l.players.push(p);
@@ -321,6 +336,7 @@ const handlers = {
     const p = l.players.find(q => q.id === m.id);
     if (!p || p === ws.player) return;
     if (p.bid) l.banned.add(p.bid);
+    if (p.uid) l.banned.add('u:' + p.uid);
     send(p.ws, { t: 'error', msg: 'The host removed you from the lobby' });
     removePlayer(l, p, 'was removed by the host');
   },
@@ -376,7 +392,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const PUBLIC = path.join(__dirname, 'public');
 // Each page gets its own title, description and crawlable text; the client replaces the text as soon as it starts.
 const SITE = 'https://poople.party';
-const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/daily">Daily Poople</a> · <a href="/dojo">Poople Dojo</a> · <a href="/solve">Poople solver</a> · <a href="/how-to-play">How to play</a></p>';
+const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/daily">Daily Poople</a> · <a href="/dojo">Poople Dojo</a> · <a href="/solve">Poople solver</a> · <a href="/how-to-play">How to play</a> · <a href="/privacy">Privacy policy</a></p>';
 const PAGES = {
   '/': { title: 'Poople Party – Free multiplayer word ladder game', desc: 'Poople is a word ladder game: change one letter at a time to turn a four-letter word into POOP. Create a lobby, invite friends with a link and race them, or train solo in the Poople Dojo. Free, no sign-up.',
     body: '<h1>Poople Party</h1><p>Poople is a word ladder game. You are given a four-letter word and change one letter at a time, making a real word at every step, until you reach POOP. Poople Party lets you play Poople online against friends for free, with no account or download.</p><h2>Play Poople with friends</h2><p>Create a lobby, share the invite link or four-letter lobby code, and race up to 8 players. Choose fastest-finish or shortest-path scoring, set time limits and rounds, chat, and watch other boards once you finish.</p><h2>Poople Dojo</h2><p>Practice alone with lessons from novice to master, drills, openings and endgames, a puzzle solver that shows every shortest line to POOP, and a graph of all 2,749 valid words.</p>' },
@@ -407,6 +423,7 @@ const server = http.createServer((req, res) => {
   if (sp && sp.redirect) { res.writeHead(301, { Location: sp.redirect }); return res.end(); }
   if (sp) { res.writeHead(sp.status, { 'Content-Type': MIME['.html'], 'Cache-Control': 'max-age=3600' }); return res.end(sp.html); }
   if (TEXT[p]) { res.writeHead(200, { 'Content-Type': p.endsWith('.xml') ? 'application/xml' : 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(TEXT[p]); }
+  if (ACC.http(req, res, url)) return;
   if (url === '/api/lobbies') { res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(publicLobbies())); }
   if (url === '/words.txt') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(WORD_LIST); }
   const file = path.join(PUBLIC, path.normalize(url));
@@ -428,7 +445,15 @@ wss.on('connection', ws => {
     const h = m && Object.prototype.hasOwnProperty.call(handlers, m.t) && handlers[m.t];
     if (!h) return;
     if (!ws.lobby && m.t !== 'create' && m.t !== 'join' && m.t !== 'resume') return;
-    try { h(ws, m); } catch (e) { console.error(e); }
+    const run = () => { try { h(ws, m); } catch (e) { console.error(e); } };
+    if ((m.t !== 'create' && m.t !== 'join') || !m.auth) return run();
+    // Signed-in players: check the sign-in and use the account's username.
+    if (ws.pending) return;
+    ws.pending = true;
+    (async () => {
+      const uid = await ACC.uidOf(m.auth), name = uid && await ACC.nameOf(uid);
+      if (name) { ws.uid = uid; m.name = name; }
+    })().catch(e => console.error(e)).then(() => { ws.pending = false; if (ws.readyState === 1 && !ws.lobby) run(); });
   });
   ws.on('close', () => dropPlayer(ws));
 });

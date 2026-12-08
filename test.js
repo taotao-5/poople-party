@@ -3,7 +3,7 @@ const { spawn } = require('child_process');
 const assert = require('assert');
 const WebSocket = require('ws');
 const PORT = 3999;
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30, HINT_KEY: 'test-key' }, stdio: 'inherit' });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, COUNTDOWN_MS: 50, ROUND_END_MS: 150, GRACE_MS: 30, HINT_KEY: 'test-key', ACCOUNTS_TEST: '1' }, stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client() {
@@ -213,6 +213,59 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.ok(row && row.inGame && row.players === 2 && row.name === 'Cool room that is far to');
     o.send({ t: 'leave' }); h.send({ t: 'leave' }); await sleep(50);
     assert.ok(!(await list()).some(l => l.code === row.code));
+  }
+
+  // accounts (in-memory test store)
+  {
+    const api = async (who, method, path, body) => { const r = await fetch(`http://localhost:${PORT}/api/${path}`, { method, headers: who ? { Authorization: 'Bearer test:' + who } : {}, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, ...(await r.json()) }; };
+    assert.strictEqual((await api(null, 'GET', 'me')).status, 401);
+    assert.strictEqual((await api(null, 'GET', 'config')).accounts, true);
+    let me = await api('u1', 'GET', 'me'); assert.strictEqual(me.name, null); assert.strictEqual(me.stats.games, 0);
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'a b' })).status, 400);
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alice' })).name, 'Alice');
+    assert.strictEqual((await api('u2', 'POST', 'username', { username: 'alice' })).status, 409);
+    assert.strictEqual((await api('u2', 'POST', 'username', { username: 'Bob_2' })).name, 'Bob_2');
+    assert.strictEqual((await api('u1', 'POST', 'username', { username: 'Alicia' })).name, 'Alicia');
+    assert.strictEqual((await api('u3', 'POST', 'username', { username: 'Alice' })).name, 'Alice'); // old name was released
+    // synced data
+    assert.strictEqual((await api('u1', 'PUT', 'data', {})).status, 400);
+    const put = await api('u1', 'PUT', 'data', { dojo: '{"x":1}' }); assert.ok(put.ts);
+    await api('u1', 'PUT', 'data', { daily: '{"d":2}' });
+    me = await api('u1', 'GET', 'me'); assert.deepStrictEqual([me.data.dojo, me.data.daily], ['{"x":1}', '{"d":2}']);
+    // friends: request by username, accept, invite link, remove
+    assert.strictEqual((await api('u1', 'POST', 'friends', { username: 'nobody' })).status, 404);
+    assert.strictEqual((await api('u1', 'POST', 'friends', { username: 'Alicia' })).status, 400);
+    assert.strictEqual((await api('u1', 'POST', 'friends', { username: 'bob_2' })).friends.length, 0);
+    let f2 = await api('u2', 'GET', 'friends'); assert.deepStrictEqual(f2.requests.map(r => r.name), ['Alicia']);
+    f2 = await api('u2', 'POST', 'friends', { uid: f2.requests[0].uid }); assert.deepStrictEqual([f2.friends.map(f => f.name), f2.requests], [['Alicia'], []]);
+    assert.deepStrictEqual((await api('u1', 'GET', 'friends')).friends.map(f => f.name), ['Bob_2']);
+    const f3 = await api('u3', 'POST', 'friends', { invite: f2.invite }); assert.deepStrictEqual(f3.friends.map(f => f.name), ['Bob_2']);
+    assert.strictEqual((await api('u3', 'POST', 'friends', { invite: f3.invite })).status, 400);
+    assert.strictEqual((await api('u3', 'POST', 'friends', { uid: 'u2', remove: true })).friends.length, 0);
+    assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends.map(f => f.name), ['Alicia']);
+    // signed-in players in a game: verified name, stats, friend's lobby, kick follows the account
+    const a = await client(), b = await client();
+    a.send({ t: 'create', name: 'whatever', auth: 'test:u1', bid: 'aaaaaaaa1' }); await a.until(s => s.code);
+    assert.deepStrictEqual([a.me().name, a.me().acct], ['Alicia', true]);
+    assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends[0].lobby, { private: true });
+    a.send({ t: 'settings', settings: { ...a.s.settings, public: true, target: 1 } }); await a.until(s => s.settings.public);
+    assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends[0].lobby, { code: a.s.code, full: false });
+    b.send({ t: 'join', name: 'x', code: a.s.code, auth: 'test:u2', bid: 'bbbbbbbb1' }); await b.until(s => s.code);
+    const dup = await client(); dup.send({ t: 'join', name: 'x', code: a.s.code, auth: 'test:u2' }); await sleep(80); assert.strictEqual(dup.error, 'Your account is already in this lobby');
+    const guest = await client(); guest.send({ t: 'join', name: 'Alicia', code: a.s.code, auth: 'garbage' }); await guest.until(s => s.code);
+    assert.deepStrictEqual([guest.me().name, guest.me().acct], ['Alicia 2', false]);
+    guest.send({ t: 'leave' }); await a.until(s => s.players.length === 2);
+    a.send({ t: 'start' }); await a.until(s => s.state === 'playing');
+    await play(a); await a.until(s => s.gameOver); await sleep(50);
+    const [s1, s2] = [(await api(null, 'GET', 'profile/alicia')).stats, (await api(null, 'GET', 'profile/Bob_2')).stats];
+    assert.deepStrictEqual([s1.games, s1.wins, s1.rounds, s1.solved, s2.games, s2.wins, s2.solved], [1, 1, 1, 1, 1, 0, 0]);
+    a.send({ t: 'kick', id: b.s.you }); await a.until(s => s.players.length === 1);
+    const b2 = await client(); b2.send({ t: 'join', name: 'x', code: a.s.code, auth: 'test:u2', bid: 'different1' }); await sleep(80); assert.strictEqual(b2.error, 'The host removed you from this lobby');
+    a.send({ t: 'leave' });
+    // delete account
+    assert.strictEqual((await api('u1', 'DELETE', 'me')).ok, true);
+    assert.strictEqual((await api(null, 'GET', 'profile/alicia')).status, 404);
+    assert.strictEqual((await api('u2', 'GET', 'friends')).friends.length, 0);
   }
 
   console.log('ALL TESTS PASSED');

@@ -4,7 +4,15 @@
   "private": true,
   "description": "Competitive multiplayer Poople (word ladder to POOP)",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node test.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "ws": "^8.18.0" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.10.0",
+    "ws": "^8.18.0"
+  }
 }

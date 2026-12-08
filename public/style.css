@@ -290,3 +290,27 @@ a.btn { text-align: center; }
 .kick { flex: none; padding: 3px 9px; font-size: 12px; color: #b3261e; background: #fff; border: 1.5px solid var(--border); border-radius: 8px; cursor: pointer; }
 .kick:hover { border-color: #b3261e; }
 @media (max-width: 760px) { .playwrap { flex-direction: column; align-items: center; } .pub { width: 100%; max-width: 380px; flex: none; max-height: none; } }
+/* Accounts */
+#acct { position: fixed; top: 12px; right: 14px; z-index: 15; }
+#acct .btn { padding: 7px 14px; font-size: 14px; }
+body.noacct #acct { display: none; }
+.adot { display: inline-block; margin-left: 6px; background: #b3261e; color: #fff; border-radius: 999px; font-size: 12px; padding: 0 7px; }
+#acct-modal { position: fixed; inset: 0; background: rgba(40,40,45,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 40; }
+#acct-modal[hidden] { display: none; }
+#acct-modal h2, #acct-modal h3 { margin: 0; }
+#acct-modal h3 { font-size: 15px; margin-top: 6px; }
+.atabs { display: flex; gap: 6px; }
+.atabs button { font: inherit; font-weight: 700; padding: 6px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--text); cursor: pointer; }
+.atabs button.on { background: var(--brown); color: #fff; }
+.atabs button[data-a=close] { margin-left: auto; font-size: 20px; padding: 2px 10px; }
+.astats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.astat { background: #fff; border: 1.5px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
+.astat b { display: block; font-size: 20px; color: var(--brown); }
+.astat span, .ahint { font-size: 13px; color: #77777d; }
+.ahint { margin: 0; }
+.anote { font-size: 14px; color: #2e7d32; }
+.arow { display: flex; gap: 8px; align-items: center; }
+.arow .btn { white-space: nowrap; }
+.afriend { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+.btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+.vbadge { display: inline-block; margin-left: 5px; width: 16px; height: 16px; line-height: 16px; border-radius: 50%; background: var(--brown); color: #fff; font-size: 11px; text-align: center; vertical-align: middle; }
