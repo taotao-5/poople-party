@@ -155,6 +155,7 @@ button:disabled { opacity: .45; cursor: default; }
 .shortest { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .shortest .paths { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; }
 .footer { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.footer .leave-btn { padding: 9px 18px; font-size: 15px; }
 .center-text { text-align: center; }
 
 @media (max-width: 700px) {
