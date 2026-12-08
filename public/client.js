@@ -692,6 +692,7 @@
       ${m === 'shortest' || m === 'golf' ? num('timeLimit', 'Time limit (seconds)', s.timeLimit, 5, 60) : ''}
       ${m === 'fts' ? num('bonusTime', 'Bonus time limit (seconds)', s.bonusTime, 5, 60) : ''}
       ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, m === 'ranked' ? 0 : 1, m === 'ranked' ? 200 : 100)}
+      ${m === 'ranked' ? `<div class="modedesc">Currently, first place scores ${S.players.length} point${S.players.length === 1 ? '' : 's'}</div>` : ''}
       <label class="field">Undos allowed<input type="checkbox" id="s-undo" ${s.undo ? 'checked' : ''}></label>
       <button class="btn primary" id="closeSettings">Done</button>
     </div></div>`;

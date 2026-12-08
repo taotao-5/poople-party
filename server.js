@@ -125,7 +125,9 @@ function chat(l, entry) {
   if (l.chat.length > 50) l.chat.shift();
   for (const p of l.players) send(p.ws, { t: 'chat', entries: [entry] });
 }
-function broadcast(l) { for (const p of l.players) send(p.ws, view(l, p)); }
+// Until the host types a "first to" number, Fastest ranked uses 5 points per player in the lobby (1st place scores one per player).
+function autoTarget(l) { if (l.autoTarget && l.state === 'lobby') l.settings.target = l.settings.mode === 'ranked' ? Math.min(200, 5 * l.players.length) : DEFAULT_SETTINGS.target; }
+function broadcast(l) { autoTarget(l); for (const p of l.players) send(p.ws, view(l, p)); }
 function setTimer(l, ms, fn) {
   clearTimeout(l.timer);
   l.endsAt = ms == null ? null : Date.now() + ms;
@@ -271,7 +273,7 @@ const handlers = {
     const bad = m.name !== ws.uname && nameProblem(m.name);
     if (bad) return send(ws, { t: 'error', msg: bad });
     ws.bid = m.bid;
-    const l = { banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
+    const l = { autoTarget: true, banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
     const p = newPlayer(ws, m.name, l);
     l.players.push(p); l.hostId = p.id;
     lobbies.set(l.code, l);
@@ -323,6 +325,7 @@ const handlers = {
     if (l.hostId !== ws.player.id || l.state !== 'lobby') return;
     const s = m.settings || {}, cur = l.settings;
     const mode = MODES.includes(s.mode) ? s.mode : cur.mode;
+    if (Number.isFinite(Number(s.target)) && s.target !== '' && s.target != null && Number(s.target) !== cur.target) l.autoTarget = false;
     l.settings = {
       playerLimit: Math.max(l.players.length, clamp(s.playerLimit, 1, 8, cur.playerLimit)),
       mode,

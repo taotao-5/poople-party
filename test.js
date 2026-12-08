@@ -317,6 +317,23 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.strictEqual((await api('u2', 'GET', 'friends')).friends.length, 0);
   }
 
+  // Fastest ranked: "first to" follows 5 x players until the host sets a number
+  {
+    const h = await client(); h.send({ t: 'create', name: 'Host' }); await h.until(s => s.code);
+    assert.strictEqual(h.s.settings.target, 5);
+    const j = async n => { const c = await client(); c.send({ t: 'join', name: n, code: h.s.code }); await c.until(s => s.code); return c; };
+    const p2 = await j('Two'); await h.until(s => s.players.length === 2); assert.strictEqual(h.s.settings.target, 5);
+    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'ranked' } }); await h.until(s => s.settings.mode === 'ranked'); assert.strictEqual(h.s.settings.target, 10);
+    const p3 = await j('Three'); await h.until(s => s.players.length === 3); assert.strictEqual(h.s.settings.target, 15);
+    p3.send({ t: 'leave' }); await h.until(s => s.players.length === 2); assert.strictEqual(h.s.settings.target, 10);
+    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'fastest' } }); await h.until(s => s.settings.mode === 'fastest'); assert.strictEqual(h.s.settings.target, 5);
+    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'ranked' } }); await h.until(s => s.settings.mode === 'ranked'); assert.strictEqual(h.s.settings.target, 10);
+    h.send({ t: 'settings', settings: { ...h.s.settings, undo: false } }); await h.until(s => !s.settings.undo); assert.strictEqual(h.s.settings.target, 10);
+    h.send({ t: 'settings', settings: { ...h.s.settings, target: 7 } }); await h.until(s => s.settings.target === 7);
+    const p4 = await j('Four'); await h.until(s => s.players.length === 3); assert.strictEqual(h.s.settings.target, 7);
+    for (const c of [h, p2, p4]) c.send({ t: 'leave' });
+  }
+
   console.log('ALL TESTS PASSED');
   srv.kill(); process.exit(0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });
