@@ -95,7 +95,7 @@ ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].
 <li><b>Golf:</b> your word count is added to your score each round. The lowest total wins.</li>
 <li><b>Fastest → Shortest:</b> the first to POOP wins, unless someone finishes with a shorter path in the bonus time.</li></ul>
 <h2>Playing alone</h2>
-<p>The <a href="/daily">daily Poople</a> gives everyone the same word each day. The <a href="/dojo">Poople Dojo</a> has lessons from novice to master, drills, openings and endgames, endless random words, and a graph of every valid word. The <a href="/solve">Poople solver</a> shows the shortest lines for any word.</p>
+<p>The <a href="/daily">daily Poople</a> gives everyone the same word each day. The <a href="/dojo">Poople Dojo</a> has lessons from novice to master, drills, openings and endgames, Unlimited mode (every word once, no repeats), leaderboards, and a graph of every valid word. The <a href="/solve">Poople solver</a> shows the shortest lines for any word.</p>
 <h2>Tips</h2>
 <ul><li>Only 11 words are one step from POOP: ${nb(TARGET).sort().map(link).join(', ')}. Every solution ends through one of them.</li>
 <li>Aim for a word with a double O in the middle, or one starting with P, as early as you can.</li>
@@ -118,8 +118,9 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
 <h2>If you sign in with Google</h2><p>Signing in is optional. If you do, we store:</p><ul>
 <li><b>From Google:</b> your Google account's name, email address, profile picture address and a user ID. These are held by the sign-in service (Firebase Authentication). They are never shown to other players.</li>
 <li><b>Your Poople username</b>, which other players see, and for up to 60 days after you change it, your previous username, so nobody else can take it.</li>
-<li><b>Your saved progress:</b> Dojo progress, daily results and streak.</li>
-<li><b>Multiplayer statistics:</b> games, wins, rounds played and solved, shortest paths and first finishes.</li>
+<li><b>Your saved progress:</b> Dojo progress, Unlimited progress, daily results and streak.</li>
+<li><b>Multiplayer statistics:</b> games, wins, rounds played and solved, shortest paths, first finishes, words played and solving time.</li>
+<li><b>Leaderboard scores:</b> your Dojo XP, Unlimited word count and Party score. The <a href="/leaderboards">leaderboards</a> are public: anyone can see your username next to these scores, and a golden username shows you have solved every Unlimited word.</li>
 <li><b>Friends:</b> your friends list, pending friend requests and your friend invite code.</li></ul>
 <p>Anyone can look up your username and statistics. Your friends can also see whether you are on the site right now, whether you are in a lobby, and the code of a public lobby you are in. Lobby invites between friends are passed along live and are not stored.</p>
 <h2>Who processes the data</h2><ul>

@@ -325,3 +325,25 @@ body.noacct #acct { display: none; }
 .modal.epop { max-width: 460px; padding: 6px 10px 10px; }
 .modal.epop .game { min-height: 0; }
 .modal.epop .main { padding: 14px 4px 10px; }
+
+.gold { color: #c8930a; font-weight: 800; text-shadow: 0 0 6px rgba(255, 205, 60, .55); }
+.xpline { width: 100%; max-width: 420px; margin: 14px auto 4px; display: grid; gap: 5px; font-size: 14px; color: var(--muted); text-align: center; }
+.xpline b, .xpgain b { color: var(--brown); font-size: 17px; }
+.xpgain { text-align: center; margin: 4px 0; }
+.goldmsg { margin-top: 8px; font-weight: 800; color: #c8930a; }
+.lbbtn { margin: 0 0 10px; display: inline-flex; align-items: center; gap: 8px; }
+.lbbtn svg { width: 18px; height: 18px; color: var(--brown); }
+.lbtabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 14px 0 4px; }
+.lbtabs button { font: inherit; font-weight: 700; padding: 7px 16px; border: 1.5px solid var(--border); border-radius: 999px; background: #fff; color: var(--text); cursor: pointer; }
+.lbtabs button.on { background: var(--brown); border-color: var(--brown); color: #fff; }
+.card.lb { max-width: 520px; gap: 0; padding: 8px 14px; margin-bottom: 12px; }
+.lbrow { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+.lbrow:last-child { border-bottom: 0; }
+.lbrow.me { background: var(--tile); border-radius: 8px; }
+.lbrank { width: 30px; text-align: center; font-weight: 800; color: var(--muted); }
+.lbname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; text-align: left; }
+.lbrow b { color: var(--brown); white-space: nowrap; }
+.lbsoon { display: grid; gap: 6px; padding: 34px 10px; text-align: center; }
+.lbsoon b { font-size: 22px; color: var(--brown); }
+.lbsoon span, .card.lb .hint { color: var(--muted); }
+.card.lb .hint { padding: 22px 6px; text-align: center; }

@@ -52,6 +52,7 @@ const { nameProblem } = require('./names');
 const presence = new Map();
 const ACC = require('./accounts')({
   online: uid => presence.has(uid),
+  DIST, starts: START_WORDS,
   lobbyOf(uid) {
     for (const l of lobbies.values()) if (l.players.some(p => p.uid === uid)) return l.settings.public ? { code: l.code, full: l.players.length >= l.settings.playerLimit } : { private: true };
     return null;
@@ -61,7 +62,7 @@ const ACC = require('./accounts')({
 function recordGame(l, noWin) {
   const ps = active(l);
   if (ps.length < 2 && !noWin) return;
-  for (const p of ps) if (p.uid) ACC.addStats(p.uid, { games: 1, wins: !noWin && l.winners.includes(p.id) ? 1 : 0, rounds: p.stats.played, solved: p.stats.solved, perfect: p.stats.perfect, firsts: p.stats.firsts }).catch(e => console.error('stats', e.message));
+  for (const p of ps) if (p.uid) ACC.addStats(p.uid, { games: 1, wins: !noWin && l.winners.includes(p.id) ? 1 : 0, rounds: p.stats.played, solved: p.stats.solved, perfect: p.stats.perfect, firsts: p.stats.firsts, words: p.stats.words, pover: p.stats.pover, ms: p.stats.time }).catch(e => console.error('stats', e.message));
 }
 let nextId = 1;
 
@@ -82,7 +83,7 @@ function cleanName(name, lobby, acct) {
   }
   return n;
 }
-const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, over: 0, time: 0, best: null });
+const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, over: 0, pover: 0, time: 0, best: null });
 const cleanBid = b => (typeof b === 'string' && /^[a-z0-9]{8,32}$/.test(b) ? b : null);
 // Public lobbies shown in the browser on the Play page.
 function publicLobbies() {
@@ -112,7 +113,7 @@ function view(l, me) {
     endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, walkover: !!l.walkover, winners: l.winners,
     shortest: reveal ? l.shortest : null,
     players: l.players.map(p => ({
-      id: p.id, name: p.name, acct: !!p.uid, user: p.uid && p.uname !== p.name ? p.uname : undefined, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
+      id: p.id, name: p.name, acct: !!p.uid, user: p.uid && p.uname !== p.name ? p.uname : undefined, gold: (p.uid && ACC.isGold(p.uid)) || undefined, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
       path: reveal || spectating || p.id === me.id ? p.path : null,
       roundPoints: reveal ? p.roundPoints : null,
@@ -194,7 +195,7 @@ function endRound(l) {
   for (const p of ps) {
     const st = p.stats; st.played++;
     if (p.status !== 'finished') { st.over += 6; continue; }
-    st.solved++; st.words += len(p); st.over += len(p) - optimal; st.time += p.finishMs;
+    st.solved++; st.words += len(p); st.over += len(p) - optimal; st.pover += len(p) - optimal; st.time += p.finishMs;
     if (len(p) === optimal) st.perfect++;
     if (p.finishedAt === 1) st.firsts++;
     if (st.best == null || p.finishMs < st.best) st.best = p.finishMs;
@@ -417,7 +418,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const PUBLIC = path.join(__dirname, 'public');
 // Each page gets its own title, description and crawlable text; the client replaces the text as soon as it starts.
 const SITE = 'https://poople.party';
-const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/daily">Daily Poople</a> · <a href="/dojo">Poople Dojo</a> · <a href="/solve">Poople solver</a> · <a href="/how-to-play">How to play</a> · <a href="/privacy">Privacy policy</a></p>';
+const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/daily">Daily Poople</a> · <a href="/dojo">Poople Dojo</a> · <a href="/leaderboards">Leaderboards</a> · <a href="/solve">Poople solver</a> · <a href="/how-to-play">How to play</a> · <a href="/privacy">Privacy policy</a></p>';
 const PAGES = {
   '/': { title: 'Poople Party – Free multiplayer word ladder game', desc: 'Poople is a word ladder game: change one letter at a time to turn a four-letter word into POOP. Create a lobby, invite friends with a link and race them, or train solo in the Poople Dojo. Free, no sign-up.',
     body: '<h1>Poople Party</h1><p>Poople is a word ladder game. You are given a four-letter word and change one letter at a time, making a real word at every step, until you reach POOP. Poople Party lets you play Poople online against friends for free, with no account or download.</p><h2>Play Poople with friends</h2><p>Create a lobby, share the invite link or four-letter lobby code, and race up to 8 players. Choose fastest-finish or shortest-path scoring, set time limits and rounds, chat, and watch other boards once you finish.</p><h2>Poople Dojo</h2><p>Practice alone with lessons from novice to master, drills, openings and endgames, a puzzle solver that shows every shortest line to POOP, and a graph of all 2,749 valid words.</p>' },
@@ -425,8 +426,10 @@ const PAGES = {
     body: '<h1>Play Poople online with friends</h1><p>Enter a display name, then create a lobby or join one with a four-letter lobby code. Everyone gets the same start word and races to reach POOP by changing one letter at a time. Hosts can pick the game mode, time limit, number of rounds and player limit.</p>' },
   '/daily': { title: 'Daily Poople – one word ladder to POOP every day', desc: 'A new Poople every day: everyone gets the same four-letter word and changes one letter at a time to reach POOP. Compare your word count with the shortest path, keep a streak and share your result.',
     body: '<h1>Daily Poople</h1><p>Every day there is one new start word, the same for everyone. Change one letter at a time, making a valid word at each step, until you reach POOP. When you finish you see how your word count compares with the shortest path, and you can share your result without spoiling the word. Your streak is saved in your browser. A new word arrives at midnight US Central time.</p>' },
+  '/leaderboards': { title: 'Poople leaderboards – Dojo XP, Unlimited and Party score', desc: 'The top Poople Party players: Dojo XP from practice sets, words solved in Unlimited, and Party score from multiplayer games.',
+    body: '<h1>Poople leaderboards</h1><p>Four boards rank signed-in players. Dojo ranks by XP earned from practice sets, out of 1000. Unlimited ranks by words solved with no hint or skip; solving every word earns a golden username. Party ranks by a score from 1 to 1000 built from win rate, rounds solved, shortest paths and speed in multiplayer games. Ranked is coming soon.</p>' },
   '/dojo': { title: 'Poople Dojo – Poople practice, puzzle solver and word graph', desc: 'Get better at Poople: lessons from novice to master, drills, openings and endgames, a solver that lists every shortest path from any word to POOP, and an interactive graph of every valid word.',
-    body: '<h1>Poople Dojo</h1><p>Solo Poople training. Practice word sets graded by difficulty, study openings and endgame families, build custom practice sets, or play endless random words.</p><h2>Poople puzzle solver</h2><p>Type any four-letter word to see how many steps it is from POOP and every shortest line to get there.</p><h2>Poople graph</h2><p>An interactive map of all valid Poople words and how they connect, coloured by endgame family.</p>' },
+    body: '<h1>Poople Dojo</h1><p>Solo Poople training. Practice word sets graded by difficulty, study openings and endgame families, build custom practice sets, or play Unlimited, which gives you every word once with no repeats.</p><h2>Poople puzzle solver</h2><p>Type any four-letter word to see how many steps it is from POOP and every shortest line to get there.</p><h2>Poople graph</h2><p>An interactive map of all valid Poople words and how they connect, coloured by endgame family.</p>' },
 };
 const STATIC = require('./pages')({ WORDS, DIST, shortestPath });
 const INDEX = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8');

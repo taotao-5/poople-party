@@ -102,11 +102,16 @@ window.PA = (() => {
   const act = async fn => { if (busy) return; busy = true; err = ''; note = ''; draw(); try { await fn(); } catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || '')) err = e.message || 'Something went wrong'; } busy = false; draw(); };
 
   const stat = (v, l) => `<div class="astat"><b>${v}</b><span>${l}</span></div>`;
+  // The game page supplies live Dojo XP and Unlimited progress (PA.scores); the account copy is used elsewhere.
+  const mine = () => (window.PA && PA.scores && PA.scores()) || { xp: me.xp || 0, unl: me.unl || 0, gold: !!me.gold };
+  const isGold = () => !!(me && (me.gold || mine().gold));
+  const gname = () => (isGold() ? `<span class="gold" title="Solved every word in Unlimited">${esc(me.name)}</span>` : esc(me.name));
+  const scores = () => { const m = mine(); return `<div class="astats">${stat(m.xp, 'Dojo XP / 1000')}${stat(m.unl, 'Unlimited words')}${stat(me.ps || '–', 'Party score')}</div>`; };
   const stats = s => `<div class="astats">${stat(s.games, 'games')}${stat(s.wins, 'wins')}${stat(`${s.solved} / ${s.rounds}`, 'rounds solved')}${stat(s.perfect, 'shortest paths')}${stat(s.firsts, 'first to finish')}</div>`;
   function draw() {
     if (!cfg || !cfg.accounts || !ready) { box.innerHTML = ''; return; }
     box.innerHTML = !signedIn ? '<button class="btn" data-a="signin">Sign in</button>'
-      : `<button class="btn" data-a="open">${me && me.name ? esc(me.name) : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`;
+      : `<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`;
     modal.hidden = !open || !signedIn || !me;
     if (modal.hidden) return;
     const msg = `<div class="error">${esc(err)}</div>${note ? `<div class="anote">${esc(note)}</div>` : ''}`;
@@ -123,8 +128,9 @@ window.PA = (() => {
         <button class="btn" data-a="copyinvite">Copy my friend invite link</button>${msg}
         ${f.requests.length ? `<h3>Requests</h3>${f.requests.map(r => `<div class="afriend"><b>${esc(r.name)}</b><span class="arow"><button class="btn primary" data-a="accept" data-uid="${esc(r.uid)}">Accept</button><button class="btn" data-a="unfriend" data-uid="${esc(r.uid)}">Decline</button></span></div>`).join('')}` : ''}
         <h3>Your friends (${f.friends.length})</h3>
-        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span><div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div></div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
-    } else body = `<h2>${esc(me.name)}</h2>${stats(me.stats)}
+        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b${x.gold ? ' class="gold"' : ''}>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span><div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div></div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
+    } else body = `<h2>${gname()}</h2>${scores()}${stats(me.stats)}
+      <a class="ahint" href="/leaderboards">See the leaderboards</a>
       <p class="ahint">Stats count multiplayer games with at least two players. Your Dojo progress and daily streak are saved to this account.</p>
       ${me.nameNext > Date.now() ? `<p class="ahint">You can change your username again on ${new Date(me.nameNext).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.</p>` : `<div class="arow"><input class="input" id="a-name" maxlength="16" value="${esc(me.name)}"><button class="btn" data-a="setname">Change username</button></div><p class="ahint">You can change your username once every 30 days.</p>`}${msg}
       <button class="btn" data-a="signout">Sign out</button>

@@ -33,7 +33,7 @@
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
   // One page serves three routes: / (menu), /play (lobbies) and /dojo. Old invite links (/?code=XXXX) open /play.
-  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/daily' ? 'daily' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
+  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/daily' ? 'daily' : location.pathname.replace(/\/+$/, '') === '/leaderboards' ? 'lb' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
   let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false, confirmLeave = false, leaveTimer = 0;
   const leaveBtn = () => `<button class="btn leave-btn ${confirmLeave ? 'danger' : ''}" id="leavegame">${confirmLeave ? 'Tap again to leave' : 'Leave game'}</button>`;
   const inviteLink = () => location.origin + '/play?code=' + S.code;
@@ -76,6 +76,14 @@
   }
   const C = dojo.custom = Object.assign({ sel: {}, min: 1, max: MAXD, undo: true }, dojo.custom);
   dojo.rnd.custom = true;
+  // Unlimited: every start word once, in random order, with no repeats until all are solved without Hint or Skip.
+  let DOJO = null, xpt = null, USORT = null;
+  const XPT = () => xpt || (xpt = DOJO && DIST ? SCORE.xpTable(DOJO, DIST) : null);
+  const myXp = () => (XPT() ? SCORE.dojoXp(XPT(), dojo.st) : 0);
+  const usort = () => USORT || (USORT = [...STARTS].sort());
+  const unl = () => SCORE.unlimited(dojo.unl, STARTS.length);
+  const xpLine = () => (XPT() ? `<div class="xpline"><span><b>${myXp()}</b> / ${SCORE.XP_MAX} Dojo XP</span><span class="pbar"><i class="g" style="width:${myXp() / SCORE.XP_MAX * 100}%"></i></span></div>` : '');
+  PA.scores = () => (STARTS.length ? { xp: myXp(), unl: unl().total, gold: unl().cycles > 0, n: STARTS.length } : null);
   const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); PA.changed(); } catch {} };
   const LONG = 8, OPEN = 4, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
   const SETNAMES = {
@@ -111,7 +119,7 @@
   }
   // A new category in dojo.json shows up in its menu without code changes.
   function buildTree(d) {
-    EG = d.endgames;
+    EG = d.endgames; DOJO = d;
     const set = (id, label, words, x) => ({ id, label, words, ...x });
     const sets = (key, o, x) => Object.keys(o).map(k => set(key + '.' + k, SETNAMES[k] || k.replace(/_/g, ' '), o[k], x));
     const tier = (k, i) => ({ label: k[0].toUpperCase() + k.slice(1), icon: 'lv' + (i + 1), desc: Object.keys(d.lessons[k]).length + ' sets', children: sets('lessons', d.lessons[k]) });
@@ -134,7 +142,7 @@
         { label: 'Drills', icon: 'drill', desc: 'Roots, bigames and the words around POOP', children: sets('drills', d.drills) },
         { label: 'Openings', icon: 'door', desc: 'Get out of a hard start', children: sets('openings', d.openings, { opening: true }) },
         { label: 'Endgames', icon: 'flag', desc: 'NP families and P subfamilies', children: [eg('NP'), eg('P')] }, CUSTOM] },
-      { label: 'Endless', free: true, icon: 'loop', desc: 'Random words, one after another' },
+      { label: 'Unlimited', free: true, icon: 'loop', desc: 'Every word once, no repeats' },
       { label: 'Poople graph', graph: true, icon: 'nodes', desc: 'Every word and how they connect' }], boxes: true };
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).then(openDojo).catch(() => {});
@@ -224,18 +232,36 @@
       saveDojo();
     }
     if (!run.q.length) { P.view = 'menu'; return; }
-    P.set = n; P.run = run; newWord();
+    P.set = n; P.run = run; P.xp0 = myXp(); newWord();
   }
   function newWord() {
     typed = ''; msg = '';
     if (P.set && P.run.i >= P.run.q.length) { P.view = 'summary'; return; }
-    const start = P.set ? P.run.q[P.run.i] : STARTS[Math.floor(Math.random() * STARTS.length)];
+    let start;
+    if (P.set) start = P.run.q[P.run.i];
+    else {
+      const u = unl(), all = usort(), cur = P.g && P.g.start;
+      let pool = all.filter((w, i) => u.done[i] === '0' && w !== cur);
+      if (!pool.length) pool = all.filter((w, i) => u.done[i] === '0');
+      start = pool[Math.floor(Math.random() * pool.length)];
+    }
     P.view = 'play';
     P.g = { start, path: [start], done: false, hints: 0, byHint: [], skipped: false, grade: null };
   }
   function finish(skipped) {
     const g = P.g; g.done = true; g.skipped = !!skipped; typed = ''; msg = '';
-    if (!P.set) { P.solved++; return; }
+    if (!P.set) {
+      P.solved++;
+      // Only a solve with no Hint counts; anything else leaves the word in the pool.
+      if (!skipped && !g.hints) {
+        const u = unl(), i = usort().indexOf(g.start);
+        let done = u.done.slice(0, i) + '1' + u.done.slice(i + 1), cycles = u.cycles;
+        g.counted = true;
+        if (!done.includes('0')) { done = '0'.repeat(done.length); cycles++; g.gold = true; }
+        dojo.unl = { done, cycles }; saveDojo();
+      }
+      return;
+    }
     const ideal = !skipped && (g.own != null ? g.own === DIST.get(g.start) - OPEN : g.path.length - 1 === DIST.get(g.start));
     g.grade = skipped ? 'r' : ideal && !g.hints ? 'g' : 'y';
     (dojo.st[sk(P.set)] = dojo.st[sk(P.set)] || {})[g.start] = g.grade;
@@ -256,7 +282,7 @@
     if (node.custom) return pcustom();
     if (node.boxes) return `<div class="center"><div class="title sm">${crumbs()}</div>
       <div class="boxes">${node.children.map((c, i) => `<button class="mbox${c.wide ? ' wide' : ''}" data-i="${i}">${ICON[c.icon]}<b>${esc(c.label)}</b><span>${esc(c.desc)}</span></button>`).join('')}</div>
-      <button class="btn" id="p-back">${node === TREE ? 'Exit dojo' : '‹ Back'}</button></div>`;
+      ${xpLine()}<button class="btn" id="p-back">${node === TREE ? 'Exit dojo' : '‹ Back'}</button></div>`;
     const rows = node.children.map((c, i) => {
       const t = c.words && wordsOf(c).length, k = c.words && tally(c);
       return `<button class="mrow" data-i="${i}"><span class="mlabel">${esc(c.label)}</span>
@@ -264,7 +290,7 @@
     }).join('');
     return `<div class="center"><div class="title sm">${crumbs()}</div>
       <div class="subtitle">Green words out of total</div>
-      <div class="card">${rows}<button class="btn" id="p-back">‹ Back</button></div></div>`;
+      <div class="card">${rows}<button class="btn" id="p-back">‹ Back</button></div>${xpLine()}</div>`;
   }
   // Custom: tick endgame families and bigames, pick a step range, choose whether undo is allowed.
   // Every chosen word is played once in random order; grades are kept apart from the other sets.
@@ -323,13 +349,15 @@
         ${k.y ? `<button class="btn" id="p-prac">Review practicing (${k.y})</button>` : ''}
         ${seen ? `<button class="btn leave-btn ${P.confirm ? 'danger' : ''}" id="p-reset">${P.confirm ? 'Tap again to reset' : 'Reset progress for this set'}</button>` : ''}
         <button class="btn" id="p-back">‹ Back</button>
-      </div></div>`;
+      </div>${xpLine()}</div>`;
   }
   function pplay() {
     const g = P.g, s = P.set, last = g.path[g.path.length - 1], n = g.path.length - 1, best = DIST.get(g.start);
     const was = s && (dojo.st[sk(s)] || {})[g.start];
     let res = '';
-    if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).join(' → ')}`}`;
+    const u = s ? null : unl(), N = STARTS.length;
+    if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).join(' → ')}`}`
+      + (g.gold ? `<div class="goldmsg">Every word solved! ${PA.name() ? 'Your username is now golden.' : 'Sign in to get a golden username.'}</div>` : g.counted ? '' : '<div class="sub">Hint used, so this word will come back.</div>');
     else if (g.done) {
       const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).join(' → ')}`
         : g.own != null ? (g.own === best - OPEN ? `out of the opening in ${g.own}, the fewest possible` : `out of the opening in ${g.own}, fewest is ${best - OPEN}: ${pathFrom(g.start).slice(0, best - OPEN + 1).join(' → ')}`)
@@ -338,7 +366,7 @@
     }
     return `<div class="game"><div class="main">
       <div class="heading">${g.start} → POOP</div>
-      <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Endless · ${P.solved} solved`}</div>
+      <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Unlimited · ${N - u.left} / ${N} words${u.cycles ? ` · completed ${u.cycles}×` : ''}`}</div>
       <div class="actions three">
         <button class="btn" id="p-undo" ${!g.done && n && !(s && s.noUndo) ? '' : 'disabled'}>${ICON.undo} Undo</button>
         <button class="btn" id="p-hint" ${g.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
@@ -361,6 +389,7 @@
           for (const w of ws) k[P.run.res[w]]++;
           return ws.length ? `<div class="mrow flat"><span class="mlabel">${esc(n.full)}</span><span class="mcount">${k.g} / ${ws.length}</span>${bar(k, ws.length)}</div>` : '';
         }).join('') : ''}
+        ${s.custom ? '<div class="hint">Custom practice does not earn Dojo XP.</div>' : `<div class="xpgain"><b>+${Math.round((myXp() - P.xp0) * 100) / 100} XP</b> from this ${P.run.kind === 'all' ? 'set' : 'review'}</div>${xpLine()}`}
         <button class="btn primary" id="p-again">Go again (Enter)</button>
         <button class="btn" id="p-exit">‹ Back to set</button></div></div>`;
   }
@@ -592,7 +621,7 @@
     const [act, wait] = sorted();
     const row = p => `<div class="srow ${p.id === S.you ? 'me' : ''} ${p.waiting ? 'waiting' : ''}">
       <div class="score">${p.waiting ? '–' : p.score}</div>
-      <div class="sinfo"><div class="sname">${esc(p.name)}${who(p)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="sinfo"><div class="sname">${nm(p)}${who(p)}${p.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
       <div class="sstat">${statusText(p)}</div></div>${kickBtn(p)}</div>`;
     return `<div class="side"><h3>${golf() ? 'Scores (low wins)' : 'Scores'}</h3>${act.map(row).join('')}${wait.map(row).join('')}${leaveBtn()}</div>`;
   }
@@ -601,17 +630,42 @@
     return golf() ? `Round ${S.round} of ${s.rounds}` : `Round ${S.round} · first to ${s.target}`;
   }
 
+  // Leaderboards: signed-in accounts only, top 100 per board. Ranked is a placeholder until that mode exists.
+  const LB = { tab: 'dojo', data: null, err: false };
+  const LBS = {
+    dojo: ['Dojo', 'Dojo XP, out of 1000. Every word marked Complete in the Dojo sets earns XP; longer words earn more.', v => v + ' XP'],
+    unlimited: ['Unlimited', 'Words solved in Unlimited with no Hint or Skip. Solving every word turns a username golden.', v => v + (v === 1 ? ' word' : ' words')],
+    party: ['Party', 'Party score from 1 to 1000, from multiplayer games: win rate, rounds solved, shortest paths and speed.', v => v],
+    ranked: ['Ranked', '', null],
+  };
+  if (ROUTE === 'lb') fetch('/api/leaderboards').then(r => (r.ok ? r.json() : Promise.reject())).then(d => { LB.data = d; render(); }, () => { LB.err = true; render(); });
+  function leaderboards() {
+    const [, desc, fmt] = LBS[LB.tab], rows = LB.data && LB.data[LB.tab];
+    const body = LB.tab === 'ranked' ? '<div class="lbsoon"><b>Coming soon</b><span>Ranked mode is not out yet.</span></div>'
+      : LB.err ? '<div class="hint">Could not load the leaderboards.</div>'
+      : !rows ? '<div class="hint">Loading…</div>'
+      : !rows.length ? '<div class="hint">Nobody is on this board yet.</div>'
+      : rows.map((r, i) => `<div class="lbrow ${r.name === PA.name() ? 'me' : ''}"><span class="lbrank">${i + 1}</span><span class="lbname">${nm(r)}</span><b>${fmt(r.v)}</b></div>`).join('');
+    return `<div class="center"><div class="title sm">Leaderboards</div>
+      <div class="lbtabs">${Object.keys(LBS).map(k => `<button class="${k === LB.tab ? 'on' : ''}" data-lb="${k}">${LBS[k][0]}</button>`).join('')}</div>
+      <div class="subtitle">${desc}</div>
+      <div class="card wide lb">${body}</div>
+      <div class="hint">Signed-in accounts only. Sign in from the home page to appear here.</div>
+      <a class="btn leave-btn" href="/" style="margin-top:18px">‹ Home</a></div>`;
+  }
   function home() {
     if (reconnecting) return '<div class="center"><div class="title">Reconnecting…</div><div class="subtitle">Getting you back into your lobby</div></div>';
     const head = `<div class="logo">${tiles(TARGET)}</div>
       <div class="title">Poople Party</div>
       <div class="subtitle">Change one letter at a time to reach POOP. Race your friends.</div>`;
     if (ROUTE === 'daily') return '<div class="center"><div class="title sm">Daily Poople</div><div class="subtitle">Loading today\'s word…</div></div>';
+    if (ROUTE === 'lb') return leaderboards();
     if (ROUTE === 'dojo') return '<div class="center"><div class="title sm">Poople Dojo</div><div class="subtitle">Loading practice sets…</div></div>';
     if (ROUTE === 'home') return `<div class="center">${head}
       <div class="boxes three"><a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a>
       <a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
       <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
+      <a class="btn lbbtn" href="/leaderboards">${ICON.trophy} Leaderboards</a>
       <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
@@ -663,7 +717,7 @@
       <div class="code" id="copy" title="Click to copy">${S.code}</div>
       <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button>${PA.canInvite() ? '<button class="btn" id="invfriends">Invite friends</button>' : ''}</div>
       <div class="lname"><b>${esc(S.settings.name || `${(S.players.find(q => q.id === S.hostId) || p).name}'s lobby`)}</b><span class="pill ${S.settings.public ? 'on' : ''}">${S.settings.public ? 'Public' : 'Private'}</span></div>
-      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${esc(q.name)}${who(q)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+      <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${nm(q)}${who(q)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <span class="pill ${q.ready && !q.offline ? 'on' : ''}">${q.offline ? 'Disconnected' : q.ready ? 'Ready' : 'Not ready'}</span>${kickBtn(q)}</div>`).join('')}</div>
       <div class="summary">${esc(summary())}</div>
       <div class="row" style="margin-top:22px">
@@ -671,7 +725,7 @@
         ${isHost() ? '<button class="btn primary" id="start">Start game</button>' : ''}
         <button class="btn" id="leave">Leave</button>
       </div>
-      <button class="btn" id="endless" style="margin-top:14px">${ICON.loop} Play Endless while you wait</button>
+      <button class="btn" id="unlimited" style="margin-top:14px">${ICON.loop} Play Unlimited while you wait</button>
       ${P && P.lobby ? `<div class="overlay" id="ov"><div class="modal epop">${pplay()}</div></div>` : ''}
       ${isHost() ? `<button class="btn primary settings-btn" id="menu">${ICON.gear} Lobby settings</button>` : '<div class="hint" style="margin-top:14px">Waiting for the host to start the game</div>'}
       ${settingsOpen && isHost() ? settingsModal() : ''}
@@ -766,7 +820,7 @@
       const st = p.stats || {}, r = rank(p);
       return `<div class="rrow ${r === 1 ? 'win' : ''}">
         <div class="rank">${r}</div>
-        <div class="rname">${esc(p.name)}${who(p)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
+        <div class="rname">${nm(p)}${who(p)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
         <div class="rscore">${p.score}</div>
         <div class="stats">${stat(`${st.solved} / ${st.played}`, 'solved')}${stat(st.perfect, 'shortest paths')}${stat(st.firsts, 'first to finish')}${stat('+' + st.over, 'words over shortest')}${stat(st.solved ? secs(st.time / st.solved) : '–', 'avg time')}${stat(st.time ? (st.words / (st.time / 1000)).toFixed(2) : '–', 'words / sec')}</div></div>`;
     }).join('');
@@ -795,7 +849,7 @@
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     document.body.classList.toggle('noacct', !!(S || P || D || reconnecting));
     PA.setLobby(S ? { code: S.code, send } : null);
-    // Endless opened from the lobby screen closes by itself as soon as the lobby screen goes away.
+    // Unlimited opened from the lobby screen closes by itself as soon as the lobby screen goes away.
     if (P && P.lobby && (!S || S.state !== 'lobby')) { P = null; typed = ''; msg = ''; }
     app.innerHTML = D ? daily() : P && !P.lobby ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
@@ -827,6 +881,8 @@
   const VERIFIED = '<span class="vbadge" title="Signed-in account">✓</span>';
   const dname = () => localStorage.getItem('poople-dname') || PA.name();
   // Badge for signed-in players, plus the account username when the display name is something else.
+  // Players who have finished every Unlimited word get a golden name.
+  const nm = p => (p.gold ? `<span class="gold" title="Solved every word in Unlimited">${esc(p.name)}</span>` : esc(p.name));
   const who = p => (p.acct ? VERIFIED : '') + (p.user ? ` <span class="tag" title="Account username">@${esc(p.user)}</span>` : '');
   async function enter(kind, pick) {
     const auth = await PA.token();
@@ -852,6 +908,7 @@
     }
     if (P) return pclick(b);
     if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; spec = false; render(); } return; }
+    if (b.dataset.lb) { LB.tab = b.dataset.lb; return render(); }
     if (b.dataset.join) return enter('join', b.dataset.join);
     if (b.dataset.kick) { if (confirm(`Remove ${b.dataset.name} from the lobby? They won't be able to rejoin.`)) send({ t: 'kick', id: b.dataset.kick }); return; }
     switch (b.id) {
@@ -864,12 +921,12 @@
         navigator.clipboard && navigator.clipboard.writeText(inviteLink());
         copied = true; render(); setTimeout(() => { copied = false; if (S && S.state === 'lobby') render(); }, 1500); return;
       case 'nolink': linkCode = ''; error = ''; setUrl(''); return render();
+      case 'unlimited': if (STARTS.length) { settingsOpen = false; P = { nav: [], view: 'play', solved: 0, lobby: true, set: null, run: null }; newWord(); render(); } return;
       case 'ready': return send({ t: 'ready' });
       case 'start': return send({ t: 'start' });
       case 'leavegame':
         if (!confirmLeave) { confirmLeave = true; clearTimeout(leaveTimer); leaveTimer = setTimeout(() => { confirmLeave = false; render(); }, 3000); return render(); }
         confirmLeave = false; clearTimeout(leaveTimer); // fall through
-      case 'endless': if (STARTS.length) { settingsOpen = false; P = { nav: [], view: 'play', solved: 0, lobby: true, set: null, run: null }; newWord(); render(); } return;
       case 'leave': setUrl(''); send({ t: 'leave' }); saveSession(null); S = null; error = ''; reconnecting = false; opt = null; clearTimeout(retryTimer); if (ws) ws.close(); else render(); return;
       case 'menu': settingsOpen = true; return render();
       case 'spectate': spec = true; return render();

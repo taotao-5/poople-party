@@ -3,17 +3,21 @@
 const crypto = require('crypto');
 const { nameProblem } = require('./names');
 
-const STAT_KEYS = ['games', 'wins', 'rounds', 'solved', 'perfect', 'firsts'];
+const SCORE = require('./public/score');
+// words, pover (words over the shortest path) and ms cover solved rounds only; they feed the Party score.
+const STAT_KEYS = ['games', 'wins', 'rounds', 'solved', 'perfect', 'firsts', 'words', 'pover', 'ms'];
+// Leaderboards: board name -> the account field it ranks by.
+const BOARDS = { dojo: 'xp', unlimited: 'unl', party: 'ps' }, BOARD_SIZE = 100;
 const MAX_FRIENDS = 50, MAX_DATA = 400000;
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const DAY = 864e5;
 
 // Keeps account records in server memory so friends lists, lobby joins and invites don't re-read the database.
 // The server is the only writer, so a record read or written once stays correct.
-function cached(s) {
+function cached(s, seen) {
   const mem = new Map(), copy = d => (d ? JSON.parse(JSON.stringify(d)) : null);
   let gen = 0;
-  const put = (id, d) => { mem.delete(id); mem.set(id, d); if (mem.size > 5000) mem.delete(mem.keys().next().value); };
+  const put = (id, d) => { seen(id, d); mem.delete(id); mem.set(id, d); if (mem.size > 5000) mem.delete(mem.keys().next().value); };
   return {
     get: async (c, id) => {
       if (c !== 'users') return s.get(c, id);
@@ -41,13 +45,15 @@ function memoryStore() {
     del: (c, id) => { col(c).delete(id); },
   };
   let chain = Promise.resolve();
-  return { get: t.get, txn: fn => (chain = chain.catch(() => {}).then(() => fn(t))) };
+  const top = async (c, field, n) => [...col(c)].filter(([, d]) => d[field] > 0).sort((a, b) => b[1][field] - a[1][field]).slice(0, n).map(([id, d]) => [id, JSON.parse(JSON.stringify(d))]);
+  return { get: t.get, top, txn: fn => (chain = chain.catch(() => {}).then(() => fn(t))) };
 }
 function firestoreStore(db) {
   const ref = (c, id) => db.collection(c).doc(id);
   const data = s => (s.exists ? s.data() : null);
   return {
     get: async (c, id) => data(await ref(c, id).get()),
+    top: async (c, field, n) => (await db.collection(c).orderBy(field, 'desc').limit(n).get()).docs.map(d => [d.id, d.data()]),
     txn: fn => db.runTransaction(tx => fn({
       get: async (c, id) => data(await tx.get(ref(c, id))),
       set: (c, id, d) => { tx.set(ref(c, id), d); },
@@ -56,7 +62,7 @@ function firestoreStore(db) {
   };
 }
 
-module.exports = function ({ lobbyOf, online }) {
+module.exports = function ({ lobbyOf, online, DIST, starts }) {
   // The site owner's account, recognised by the verified Google email on its sign-in.
   const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'poopleparty1@gmail.com').toLowerCase(), owners = new Set();
   let verify = null, store = null, deleteAuthUser = async () => {}, webConfig = null;
@@ -74,7 +80,27 @@ module.exports = function ({ lobbyOf, online }) {
     webConfig = { test: true };
   }
   const enabled = !!store;
-  if (store) store = cached(store);
+  // Leaderboards live in server memory: read once at start (at most BOARD_SIZE accounts per board), then kept
+  // current from every account record the server reads or writes, so viewing them costs no database reads.
+  const XP = SCORE.xpTable(require('./public/dojo.json'), DIST), UNL_N = starts.length;
+  const boards = Object.fromEntries(Object.keys(BOARDS).map(b => [b, new Map()])), golds = new Set();
+  const seen = (uid, u) => {
+    if (u && u.gold) golds.add(uid); else golds.delete(uid);
+    for (const b of Object.keys(BOARDS)) { const v = u && u.name ? u[BOARDS[b]] : 0; if (v > 0) boards[b].set(uid, { name: u.name, v, gold: !!u.gold }); else boards[b].delete(uid); }
+  };
+  const raw = store;
+  if (store) store = cached(store, seen);
+  const loaded = !raw ? Promise.resolve() : Promise.all(Object.keys(BOARDS).map(async b => {
+    for (const [uid, u] of await raw.top('users', BOARDS[b], BOARD_SIZE)) if (!boards[b].has(uid) && u.name && u[BOARDS[b]] > 0) boards[b].set(uid, { name: u.name, v: u[BOARDS[b]], gold: !!u.gold });
+  })).catch(e => console.error('leaderboards', e.message));
+  const leaderboards = () => Object.fromEntries(Object.keys(BOARDS).map(b => [b, [...boards[b].values()].sort((x, y) => y.v - x.v || (x.name < y.name ? -1 : 1)).slice(0, BOARD_SIZE)]));
+  // Dojo XP and Unlimited progress are worked out here from the synced Dojo save, not taken from the browser as numbers.
+  function dojoScores(json) {
+    let d; try { d = JSON.parse(json); } catch { return null; }
+    if (!d || typeof d !== 'object') return null;
+    const u = SCORE.unlimited(d.unl, UNL_N);
+    return { xp: SCORE.dojoXp(XP, d.st), unl: u.total, gold: u.cycles > 0 };
+  }
   // A username can be changed once per CHANGE_MS; the old one stays reserved for its owner for HOLD_MS.
   const test = process.env.ACCOUNTS_TEST === '1';
   const CHANGE_MS = (test && Number(process.env.NAME_CHANGE_MS)) || 30 * DAY, HOLD_MS = (test && Number(process.env.NAME_HOLD_MS)) || 60 * DAY;
@@ -95,7 +121,7 @@ module.exports = function ({ lobbyOf, online }) {
     });
   }
   const nameOf = async uid => { const u = uid && enabled ? await store.get('users', uid) : null; return u && u.name; };
-  const pub = (uid, u) => ({ uid, name: u.name, stats: u.stats, created: u.created });
+  const pub = (uid, u) => ({ uid, name: u.name, stats: u.stats, created: u.created, xp: u.xp || 0, unl: u.unl || 0, ps: u.ps || 0, gold: !!u.gold });
 
   async function setName(uid, raw) {
     const name = String(raw || '').trim();
@@ -125,6 +151,7 @@ module.exports = function ({ lobbyOf, online }) {
       const u = await t.get('users', uid);
       if (!u) return;
       for (const k of STAT_KEYS) u.stats[k] = (u.stats[k] || 0) + (delta[k] || 0);
+      u.ps = SCORE.party(u.stats);
       t.set('users', uid, u);
     });
   }
@@ -197,6 +224,7 @@ module.exports = function ({ lobbyOf, online }) {
       if (url === '/api/config') return out(200, { accounts: enabled, firebase: webConfig });
       if (!enabled) return out(404, { error: 'Accounts are not enabled' });
       const m = req.method;
+      if (m === 'GET' && url === '/api/leaderboards') { await loaded; return out(200, leaderboards()); }
       if (m === 'GET' && url.startsWith('/api/profile/')) {
         const o = await store.get('names', decodeURIComponent(url.slice(13)).toLowerCase());
         const u = o && !o.until && await store.get('users', o.uid);
@@ -216,7 +244,13 @@ module.exports = function ({ lobbyOf, online }) {
         if (dojo == null && daily == null) throw fail(400, 'Nothing to save');
         await account(uid);
         const ts = Date.now();
-        await store.txn(async t => { const d = (await t.get('userdata', uid)) || {}; if (dojo != null) d.dojo = dojo; if (daily != null) d.daily = daily; d.ts = ts; t.set('userdata', uid, d); });
+        const sc = dojo != null && dojoScores(dojo);
+        await store.txn(async t => {
+          const d = (await t.get('userdata', uid)) || {}; if (dojo != null) d.dojo = dojo; if (daily != null) d.daily = daily; d.ts = ts; t.set('userdata', uid, d);
+          const u = sc && await t.get('users', uid);
+          // Gold is kept once earned.
+          if (u && (u.xp !== sc.xp || u.unl !== sc.unl || (sc.gold && !u.gold))) { u.xp = sc.xp; u.unl = sc.unl; if (sc.gold) u.gold = true; t.set('users', uid, u); }
+        });
         return out(200, { ts });
       }
       if (url === '/api/friends' && m === 'GET') return out(200, await friends(uid));
@@ -227,5 +261,5 @@ module.exports = function ({ lobbyOf, online }) {
   }
 
   const areFriends = async (a, b) => { const u = enabled && typeof b === 'string' ? await store.get('users', a) : null; return !!u && u.friends.includes(b); };
-  return { enabled, uidOf, nameOf, addStats, areFriends, isOwner: uid => owners.has(uid), http };
+  return { enabled, uidOf, nameOf, addStats, areFriends, isOwner: uid => owners.has(uid), isGold: uid => golds.has(uid), http };
 };

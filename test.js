@@ -267,6 +267,12 @@ const close = cs => cs.forEach(c => c.ws.close());
     await play(a); await a.until(s => s.gameOver); await sleep(50);
     const [s1, s2] = [(await api(null, 'GET', 'profile/alicia')).stats, (await api(null, 'GET', 'profile/Bob_2')).stats];
     assert.deepStrictEqual([s1.games, s1.wins, s1.rounds, s1.solved, s2.games, s2.wins, s2.solved], [1, 1, 1, 1, 1, 0, 0]);
+    {
+      const pb = (await (await fetch(`http://localhost:${PORT}/api/leaderboards`)).json()).party, p1 = await api(null, 'GET', 'profile/alicia');
+      assert.ok(s1.words > 0 && s1.ms > 0 && s1.pover === 0, 'words and time are saved for the Party score');
+      assert.ok(p1.ps > 800 && p1.ps <= 1000, 'winner who solved by the shortest path scores high');
+      assert.deepStrictEqual(pb.map(r => [r.name, r.v]), [['Alicia', p1.ps], ['Bob_2', 1]]);
+    }
     // owner hint: only answered for the owner's account, and only to the asker
     {
       assert.strictEqual((await api('owner', 'GET', 'me')).owner, true); assert.strictEqual((await api('u2', 'GET', 'me')).owner, undefined);
@@ -332,6 +338,61 @@ const close = cs => cs.forEach(c => c.ws.close());
     h.send({ t: 'settings', settings: { ...h.s.settings, target: 7 } }); await h.until(s => s.settings.target === 7);
     const p4 = await j('Four'); await h.until(s => s.players.length === 3); assert.strictEqual(h.s.settings.target, 7);
     for (const c of [h, p2, p4]) c.send({ t: 'leave' });
+  }
+
+  // Leaderboards: Dojo XP and Unlimited come from the synced Dojo save, Party score from finished games
+  {
+    const SCORE = require('./public/score');
+    const api = async (who, method, path, body) => { const r = await fetch(`http://localhost:${PORT}/api/${path}`, { method, headers: who ? { Authorization: 'Bearer test:' + who } : {}, body: body ? JSON.stringify(body) : undefined }); return Object.assign(await r.json(), { status: r.status }); };
+    const lb = async () => (await fetch(`http://localhost:${PORT}/api/leaderboards`)).json();
+    const put = (u, dojo) => api(u, 'PUT', 'data', { dojo: JSON.stringify(dojo) });
+    await api('lb1', 'GET', 'me'); await api('lb1', 'POST', 'username', { username: 'Boarder' });
+    await api('lb2', 'GET', 'me'); await api('lb2', 'POST', 'username', { username: 'Golden' });
+    let b = await lb();
+    assert.ok(!b.dojo.some(r => r.name === 'Boarder') && !b.unlimited.some(r => r.name === 'Boarder'));
+    const dj = require('./public/dojo.json'), roots = dj.drills.roots;
+    // one green word and one yellow word of a set earn per-word XP
+    await put('lb1', { st: { 'drills.roots': { [roots[0]]: 'g', [roots[1]]: 'y', [roots[2]]: 'r' }, custom: { [roots[0]]: 'g' } }, unl: { done: 'junk', cycles: 0 } });
+    b = await lb();
+    const row = b.dojo.find(r => r.name === 'Boarder');
+    assert.ok(row && row.v === 0.03, 'partial set earns a little XP');
+    assert.ok(!b.unlimited.some(r => r.name === 'Boarder'), 'bad unlimited data counts as none');
+    const me1 = await api('lb1', 'GET', 'me');
+    assert.strictEqual(me1.xp, row.v); assert.strictEqual(me1.gold, false);
+    // everything green is exactly the cap
+    const W = new Set((await (await fetch(`http://localhost:${PORT}/words.txt`)).text()).split(/\s+/)), dist = new Map([['POOP', 0]]), q = ['POOP'];
+    for (let h = 0; h < q.length; h++) for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) { const y = q[h].slice(0, i) + String.fromCharCode(c) + q[h].slice(i + 1); if (W.has(y) && !dist.has(y)) { dist.set(y, dist.get(q[h]) + 1); q.push(y); } }
+    const T = SCORE.xpTable(dj, dist);
+    assert.strictEqual(SCORE.dojoXp(T, Object.fromEntries(Object.keys(T.sets).map(k => [k, Object.fromEntries(T.sets[k].map(w => [w, 'g']))]))), 1000);
+    assert.strictEqual(SCORE.dojoXp(T, Object.fromEntries(Object.keys(T.sets).map(k => [k, Object.fromEntries(T.sets[k].map(w => [w, 'y']))]))), 500);
+    // unlimited: 3 words of the current pass, then a full pass makes the name golden
+    const N = q.filter(w => dist.get(w) >= 2).length;
+    await put('lb2', { st: {}, unl: { done: '111' + '0'.repeat(N - 3), cycles: 0 } });
+    b = await lb();
+    assert.deepStrictEqual(b.unlimited.find(r => r.name === 'Golden'), { name: 'Golden', v: 3, gold: false });
+    await put('lb2', { st: {}, unl: { done: '1' + '0'.repeat(N - 1), cycles: 1 } });
+    b = await lb();
+    assert.deepStrictEqual(b.unlimited.find(r => r.name === 'Golden'), { name: 'Golden', v: N + 1, gold: true });
+    assert.strictEqual((await api(null, 'GET', 'profile/golden')).gold, true);
+    // gold stays after a reset of local progress
+    await put('lb2', { st: {} });
+    assert.strictEqual((await api(null, 'GET', 'profile/golden')).gold, true);
+    // golden name shows in a lobby
+    const g = await client(); g.send({ t: 'create', name: '', auth: 'test:lb2' }); await g.until(s => s.code);
+    assert.strictEqual(g.s.players[0].gold, true);
+    const o = await client(); o.send({ t: 'join', name: '', code: g.s.code, auth: 'test:lb1' }); await o.until(s => s.code);
+    await g.until(s => s.players.length === 2);
+    assert.strictEqual(g.s.players[1].gold, undefined);
+    g.send({ t: 'leave' }); o.send({ t: 'leave' });
+    // party score
+    assert.strictEqual(SCORE.party({ games: 0 }), 0);
+    assert.strictEqual(SCORE.party({ games: 4, wins: 0, rounds: 10, solved: 0 }), 1);
+    assert.strictEqual(SCORE.party({ games: 4, wins: 4, rounds: 10, solved: 10, words: 50, pover: 0, ms: 50000 }), 1000);
+    assert.strictEqual(SCORE.party({ games: 4, wins: 2, rounds: 10, solved: 5, words: 50, pover: 25, ms: 200000 }), 500);
+    assert.strictEqual(SCORE.party({ games: 2, wins: 1, rounds: 4, solved: 4 }), 425, 'accounts from before words and time were saved');
+    // deleting the account removes it from the boards
+    await api('lb2', 'DELETE', 'me');
+    assert.ok(!(await lb()).unlimited.some(r => r.name === 'Golden'));
   }
 
   console.log('ALL TESTS PASSED');
