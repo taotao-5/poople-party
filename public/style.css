@@ -249,3 +249,24 @@ a.btn { text-align: center; }
 .glegend i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 @media (max-width: 800px) { .gmain { flex-direction: column; } .gside { width: 100%; max-height: none; } .gbox { flex: none; height: 62vh; } .boxes { grid-template-columns: 1fr; } }
 @media (min-width: 701px) and (max-width: 800px) { .boxes { grid-template-columns: repeat(2, 1fr); } }
+.boxes.three { grid-template-columns: repeat(3, 1fr); max-width: 760px; }
+.slink { margin: 10px 0; font-weight: 700; color: var(--brown); }
+.pnav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 8px 0 18px; font-size: 14px; font-weight: 700; }
+.pnav a, .page a { color: var(--brown); }
+.page { max-width: 760px; margin: 0 auto; align-items: stretch; padding-top: 24px; line-height: 1.55; }
+.page h1 { font-size: 34px; font-weight: 800; margin: 8px 0; }
+.page h2 { font-size: 20px; margin: 26px 0 10px; }
+.page h3 { font-size: 16px; margin: 16px 0 4px; }
+.page p, .page ul, .page ol { margin: 8px 0; }
+.page ul, .page ol { padding-left: 22px; }
+.page .slines { align-items: flex-start; }
+.page .sline { justify-content: flex-start; font-weight: 700; }
+.page .sline a, .pwords a { text-decoration: none; }
+.page a.btn { color: var(--text); display: inline-block; margin: 14px 6px 0 0; }
+.page a.btn.primary { color: #fff; }
+.plook { max-width: 340px; align-items: center; }
+.plook .sword { margin: 0; }
+.pwords { display: flex; flex-wrap: wrap; gap: 6px; }
+.pwords a { padding: 5px 10px; background: #fff; border: 1.5px solid var(--border); border-radius: 8px; font-weight: 700; }
+.pwords a i { font-style: normal; font-weight: 600; color: var(--muted); margin-left: 6px; font-size: 12px; }
+.pwords.plain a { padding: 2px 6px; border: 0; background: none; font-weight: 600; font-size: 14px; }

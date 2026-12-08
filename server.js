@@ -346,32 +346,40 @@ const handlers = {
   },
 };
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
 const PUBLIC = path.join(__dirname, 'public');
 // Each page gets its own title, description and crawlable text; the client replaces the text as soon as it starts.
 const SITE = 'https://poople.party';
-const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/dojo">Poople Dojo</a></p>';
+const NAV = '<p><a href="/">Home</a> · <a href="/play">Play with friends</a> · <a href="/daily">Daily Poople</a> · <a href="/dojo">Poople Dojo</a> · <a href="/solve">Poople solver</a> · <a href="/how-to-play">How to play</a></p>';
 const PAGES = {
   '/': { title: 'Poople Party – Free multiplayer word ladder game', desc: 'Poople is a word ladder game: change one letter at a time to turn a four-letter word into POOP. Create a lobby, invite friends with a link and race them, or train solo in the Poople Dojo. Free, no sign-up.',
     body: '<h1>Poople Party</h1><p>Poople is a word ladder game. You are given a four-letter word and change one letter at a time, making a real word at every step, until you reach POOP. Poople Party lets you play Poople online against friends for free, with no account or download.</p><h2>Play Poople with friends</h2><p>Create a lobby, share the invite link or four-letter lobby code, and race up to 8 players. Choose fastest-finish or shortest-path scoring, set time limits and rounds, chat, and watch other boards once you finish.</p><h2>Poople Dojo</h2><p>Practice alone with lessons from novice to master, drills, openings and endgames, a puzzle solver that shows every shortest line to POOP, and a graph of all 2,749 valid words.</p>' },
   '/play': { title: 'Play Poople online with friends – Poople Party', desc: 'Create or join a Poople lobby and race up to 8 friends to turn a four-letter word into POOP, one letter at a time. Free multiplayer word ladder game with invite links, timers, rounds and chat.',
     body: '<h1>Play Poople online with friends</h1><p>Enter a username, then create a lobby or join one with a four-letter lobby code. Everyone gets the same start word and races to reach POOP by changing one letter at a time. Hosts can pick the game mode, time limit, number of rounds and player limit.</p>' },
+  '/daily': { title: 'Daily Poople – one word ladder to POOP every day', desc: 'A new Poople every day: everyone gets the same four-letter word and changes one letter at a time to reach POOP. Compare your word count with the shortest path, keep a streak and share your result.',
+    body: '<h1>Daily Poople</h1><p>Every day there is one new start word, the same for everyone. Change one letter at a time, making a valid word at each step, until you reach POOP. When you finish you see how your word count compares with the shortest path, and you can share your result without spoiling the word. Your streak is saved in your browser. A new word arrives at midnight US Central time.</p>' },
   '/dojo': { title: 'Poople Dojo – Poople practice, puzzle solver and word graph', desc: 'Get better at Poople: lessons from novice to master, drills, openings and endgames, a solver that lists every shortest path from any word to POOP, and an interactive graph of every valid word.',
     body: '<h1>Poople Dojo</h1><p>Solo Poople training. Practice word sets graded by difficulty, study openings and endgame families, build custom practice sets, or play endless random words.</p><h2>Poople puzzle solver</h2><p>Type any four-letter word to see how many steps it is from POOP and every shortest line to get there.</p><h2>Poople graph</h2><p>An interactive map of all valid Poople words and how they connect, coloured by endgame family.</p>' },
 };
+const STATIC = require('./pages')({ WORDS, DIST, shortestPath });
 const INDEX = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8');
 const page = p => { const m = { ...PAGES[p], url: SITE + (p === '/' ? '/' : p), body: PAGES[p].body + NAV }; return INDEX.replace(/\{\{(\w+)\}\}/g, (_, k) => m[k]); };
 const HTML = Object.fromEntries(Object.keys(PAGES).map(p => [p, page(p)]));
 const TEXT = {
   '/robots.txt': 'User-agent: *\nAllow: /\nSitemap: ' + SITE + '/sitemap.xml\n',
-  '/sitemap.xml': '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + Object.keys(PAGES).map(p => '<url><loc>' + SITE + (p === '/' ? '/' : p) + '</loc></url>').join('') + '</urlset>\n',
+  '/sitemap.xml': '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + [...Object.keys(PAGES), ...STATIC.urls].map(p => '<url><loc>' + SITE + p + '</loc></url>').join('') + '</urlset>\n',
 };
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  // The onrender address stays usable but is kept out of search results.
+  if (/\.onrender\.com$/.test(req.headers.host || '')) res.setHeader('X-Robots-Tag', 'noindex');
   const p = url.length > 1 ? url.replace(/\/+$/, '') : url;
-  if (p === '/index.html' || (HTML[p] && p !== url)) { res.writeHead(301, { Location: (HTML[p] ? p : '/') + req.url.slice(url.length) }); return res.end(); }
+  if (p === '/index.html' || ((HTML[p] || STATIC.route(p)) && p !== url)) { res.writeHead(301, { Location: (p === '/index.html' ? '/' : p) + req.url.slice(url.length) }); return res.end(); }
   if (HTML[p]) { res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' }); return res.end(HTML[p]); }
+  const sp = STATIC.route(p);
+  if (sp && sp.redirect) { res.writeHead(301, { Location: sp.redirect }); return res.end(); }
+  if (sp) { res.writeHead(sp.status, { 'Content-Type': MIME['.html'], 'Cache-Control': 'max-age=3600' }); return res.end(sp.html); }
   if (TEXT[p]) { res.writeHead(200, { 'Content-Type': p.endsWith('.xml') ? 'application/xml' : 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(TEXT[p]); }
   if (url === '/words.txt') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'max-age=3600' }); return res.end(WORD_LIST); }
   const file = path.join(PUBLIC, path.normalize(url));

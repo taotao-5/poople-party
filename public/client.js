@@ -3,6 +3,7 @@
   const app = document.getElementById('app');
   const kb = document.getElementById('kb');
   const ICON = {
+    cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
     users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
     target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
@@ -32,7 +33,7 @@
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
   // One page serves three routes: / (menu), /play (lobbies) and /dojo. Old invite links (/?code=XXXX) open /play.
-  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
+  let ROUTE = location.pathname.replace(/\/+$/, '') === '/dojo' ? 'dojo' : location.pathname.replace(/\/+$/, '') === '/daily' ? 'daily' : location.pathname.replace(/\/+$/, '') === '/play' || /[?&]code=/.test(location.search) ? 'play' : 'home';
   let linkCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), copied = false, confirmLeave = false, leaveTimer = 0;
   const leaveBtn = () => `<button class="btn leave-btn ${confirmLeave ? 'danger' : ''}" id="leavegame">${confirmLeave ? 'Tap again to leave' : 'Leave game'}</button>`;
   const inviteLink = () => location.origin + '/play?code=' + S.code;
@@ -54,7 +55,7 @@
   const saveSession = v => { session = v; if (v) sessionStorage.setItem('poople-session', JSON.stringify(v)); else sessionStorage.removeItem('poople-session'); };
   // Words entered locally that the server has not confirmed yet, so typing never waits on the network.
   let opt = null, sentSeq = 0, WORDS = null;
-  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); openDojo(); }).catch(() => {});
+  fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); openDojo(); openDaily(); }).catch(() => {});
   // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
   let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null, EG = null;
   const CIDX = {}, CUSTOM = { label: 'Custom practice', custom: true, wide: true, icon: 'sliders', desc: 'Build your own set from families, bigames and a step range' };
@@ -139,6 +140,69 @@
   }
   fetch('/dojo.json').then(r => r.json()).then(buildTree).then(openDojo).catch(() => {});
   function openDojo() { if (ROUTE === 'dojo' && !P && STARTS.length && TREE) { P = { nav: [TREE], view: 'menu', solved: 0 }; render(); } }
+  // Daily Poople: one start word per US Central day, the same for everyone. Result and streak are kept in this browser.
+  const DAY0 = Date.UTC(2026, 11, 8);
+  let D = null, dstore = {};
+  try { dstore = JSON.parse(localStorage.getItem('poople-daily')) || {}; } catch {}
+  const saveDaily = () => { try { localStorage.setItem('poople-daily', JSON.stringify(dstore)); } catch {} };
+  const dayNo = () => { const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date()).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - DAY0) / 864e5) + 1; };
+  function dailyWord(n) {
+    const pool = STARTS.filter(w => DIST.get(w) >= 4 && DIST.get(w) <= 7).sort(), gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    let k = 7919; while (gcd(k, pool.length) !== 1) k++;
+    return pool[(((n * k + 1234) % pool.length) + pool.length) % pool.length];
+  }
+  function openDaily() {
+    if (ROUTE !== 'daily' || !STARTS.length) return;
+    const n = dayNo(), start = dailyWord(n);
+    if (dstore.day !== n || dstore.path[0] !== start) { dstore.day = n; dstore.path = [start]; dstore.done = false; saveDaily(); }
+    D = { n, start, copied: false }; typed = ''; msg = ''; render();
+  }
+  const dstreak = () => (dstore.last >= dayNo() - 1 ? dstore.streak || 0 : 0);
+  const dshare = () => { const n = dstore.path.length - 1, best = DIST.get(D.start); return `Daily Poople #${D.n}\n${n} words${n === best ? ' · shortest path!' : ` · shortest is ${best} (+${n - best})`}\n${'🟫'.repeat(best)}${'⬜'.repeat(n - best)}\nStreak: ${dstreak()}\n${location.origin}/daily`; };
+  function daily() {
+    const path = dstore.path, last = path[path.length - 1], n = path.length - 1, best = DIST.get(D.start), done = dstore.done;
+    return `<div class="game"><div class="main">
+      <div class="heading">${D.start} → POOP</div>
+      <div class="sub">Daily Poople #${D.n} · streak ${dstreak()}${dstore.max ? ` · best ${dstore.max}` : ''}</div>
+      ${done ? '' : `<div class="actions"><button class="btn" id="d-undo" ${n ? '' : 'disabled'}>${ICON.undo} Undo</button></div>`}
+      <div class="board" id="board">${path.map(w => tiles(w)).join('')}${done ? '' : tiles(typed, { input: true, shake })}</div>
+      <div class="msg">${esc(msg)}</div>
+      ${hintOn && !done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
+      ${done ? `<div class="done">Solved in ${n} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(D.start).join(' → ')}`}</div>
+        <div class="sub">A new word arrives at midnight US Central.</div>
+        <button class="btn primary" id="d-share" style="margin-top:14px">${D.copied ? 'Copied!' : 'Share result'}</button>
+        <a class="btn" href="/solve/${D.start.toLowerCase()}" style="margin-top:8px">See every shortest line</a>
+        <a class="btn" href="/play" style="margin-top:8px">Play with friends</a>` : ''}
+      <a class="btn leave-btn" href="/" style="margin-top:22px">‹ Home</a>
+    </div></div>`;
+  }
+  function dclick(b) {
+    if (b.id === 'board') { kb.style.pointerEvents = 'auto'; kb.focus(); return; }
+    if (b.id === 'd-undo' && !dstore.done && dstore.path.length > 1) { dstore.path.pop(); typed = ''; saveDaily(); render(); }
+    if (b.id === 'd-share') {
+      const text = dshare(), ok = () => { D.copied = true; render(); setTimeout(() => { if (D) { D.copied = false; render(); } }, 1500); };
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(() => {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, () => {});
+    }
+  }
+  function dkey(k) {
+    if (dstore.done) return;
+    if (dstore.day !== dayNo()) return openDaily();
+    const last = dstore.path[dstore.path.length - 1];
+    if (k === 'Enter') {
+      if (typed.length < 4) return flash('Not enough letters');
+      let d = 0; for (let i = 0; i < 4; i++) if (typed[i] !== last[i]) d++;
+      if (d !== 1) return flash('Change exactly one letter');
+      if (!WORDS.has(typed)) return flash('Not in word list');
+      dstore.path.push(typed);
+      if (typed === TARGET) {
+        dstore.done = true; dstore.streak = dstore.last === D.n - 1 ? (dstore.streak || 0) + 1 : 1; dstore.last = D.n;
+        dstore.max = Math.max(dstore.max || 0, dstore.streak); dstore.played = (dstore.played || 0) + 1;
+      }
+      typed = ''; msg = ''; saveDaily(); render();
+    } else if (k === 'Backspace') { typed = typed.slice(0, -1); render(); }
+    else if (/^[a-zA-Z]$/.test(k) && typed.length < 4) { typed += k.toUpperCase(); render(); }
+  }
   const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
   function tally(n) {
     const st = dojo.st[sk(n)] || {}, c = { g: 0, y: 0, r: 0 };
@@ -321,7 +385,8 @@
     if (!DIST.has(w)) return `<div class="hint">${esc(w)} cannot reach POOP.</div>`;
     const { total, out } = lines(w), d = DIST.get(w);
     return `<div class="sfound"><b>${d} word${d === 1 ? '' : 's'}</b> · ${total} shortest line${total === 1 ? '' : 's'}${total > out.length ? ` (showing the first ${out.length})` : ''}</div>
-      <div class="slines">${out.map(l => `<div class="sline">${l.map(x => `<span>${x}</span>`).join('<i>→</i>')}</div>`).join('')}</div>`;
+      <div class="slines">${out.map(l => `<div class="sline">${l.map(x => `<span>${x}</span>`).join('<i>→</i>')}</div>`).join('')}</div>
+      <a class="slink" href="/solve/${w.toLowerCase()}">Open the page for ${w} ›</a>`;
   }
   const psolver = () => `<div class="center"><div class="title sm">Puzzle solver</div>
     <div class="subtitle">Enter a word to see every shortest line to POOP.</div>
@@ -541,10 +606,13 @@
     const head = `<div class="logo">${tiles(TARGET)}</div>
       <div class="title">Poople Party</div>
       <div class="subtitle">Change one letter at a time to reach POOP. Race your friends.</div>`;
+    if (ROUTE === 'daily') return '<div class="center"><div class="title sm">Daily Poople</div><div class="subtitle">Loading today\'s word…</div></div>';
     if (ROUTE === 'dojo') return '<div class="center"><div class="title sm">Poople Dojo</div><div class="subtitle">Loading practice sets…</div></div>';
     if (ROUTE === 'home') return `<div class="center">${head}
-      <div class="boxes two"><a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
-      <a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a></div></div>`;
+      <div class="boxes three"><a class="mbox" href="/play">${ICON.users}<b>Play</b><span>Create or join a lobby and race your friends</span></a>
+      <a class="mbox" href="/dojo">${ICON.target}<b>Poople Dojo</b><span>Practice, puzzle solver and the Poople graph</span></a>
+      <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a></div>
+      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div></div>`;
     return `<div class="center">${head}
       <div class="card">
         <label class="label" for="name">Username</label>
@@ -696,7 +764,7 @@
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
-    app.innerHTML = P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
+    app.innerHTML = D ? daily() : P ? practice() : (!S ? home() : S.state === 'lobby' ? lobby() : S.state === 'roundEnd' ? roundEnd() : S.state === 'gameEnd' ? gameEnd() : game())
       + (S && reconnecting ? '<div class="net">Reconnecting…</div>' : '');
     if (P) { for (const e of app.querySelectorAll('[data-some]')) e.indeterminate = true; if (P.view === 'graph') PoopleGraph.mount(document.getElementById('g-root'), { words: WORDS, DIST, closer, endgames: EG, q: P.q }); }
     else if (!S && !reconnecting) {
@@ -733,6 +801,7 @@
   app.addEventListener('click', e => {
     const b = e.target.closest('button, #copy, #ov, #board');
     if (!b) return;
+    if (D) return dclick(b);
     if (P) return pclick(b);
     if (b.id === 'ov') { if (e.target === b) { settingsOpen = false; spec = false; render(); } return; }
     switch (b.id) {
@@ -796,6 +865,7 @@
 
   function key(k) {
     if (k === '`') { if (hintKey) { hintOn = !hintOn; render(); } return; }
+    if (D) return dkey(k);
     if (P) return pkey(k);
     if (!S || S.state !== 'playing') return;
     const p = me();
