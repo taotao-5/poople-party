@@ -158,7 +158,7 @@
     D = { n, start, copied: false }; typed = ''; msg = ''; render();
   }
   const dstreak = () => (dstore.last >= dayNo() - 1 ? dstore.streak || 0 : 0);
-  const dshare = () => { const n = dstore.path.length - 1, best = DIST.get(D.start); return `Daily Poople #${D.n}\n${n} words${n === best ? ' · shortest path!' : ` · shortest is ${best} (+${n - best})`}\n${'🟫'.repeat(best)}${'⬜'.repeat(n - best)}\nStreak: ${dstreak()}\n${location.origin}/daily`; };
+  const dshare = () => `Poople #${D.n} ${dstore.path.length - 1}/${DIST.get(D.start)}\n${dstore.path.map(w => [...w].map((c, i) => (c === TARGET[i] ? '🟫' : '⬜')).join('')).join('\n')}\n\n${location.origin}/daily`;
   function daily() {
     const path = dstore.path, last = path[path.length - 1], n = path.length - 1, best = DIST.get(D.start), done = dstore.done;
     return `<div class="game"><div class="main">
