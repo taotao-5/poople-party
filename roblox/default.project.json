@@ -3,24 +3,39 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Poople": { "$path": "src/shared" }
+      "Poople": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "PoopleServer": { "$path": "src/server" }
+      "PoopleServer": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "PoopleClient": { "$path": "src/client" }
+        "PoopleClient": {
+          "$path": "src/client"
+        },
+        "PlayerModule": {
+          "$path": "src/PlayerModule.luau"
+        }
       }
     },
     "Players": {
-      "$properties": { "CharacterAutoLoads": false }
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
     },
     "TextChatService": {
-      "$properties": { "ChatVersion": "TextChatService" }
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
     },
     "Lighting": {
-      "$properties": { "Brightness": 0 }
+      "$properties": {
+        "Brightness": 0
+      }
     }
   }
 }

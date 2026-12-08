@@ -273,8 +273,7 @@ function Graph.view(A, Practice)
 	sw(Color3.fromHex(COLORS.BOOP):Lerp(Color3.fromHex(COLORS.HOOP), 0.5), "2 families (mixed)")
 	sw(TIE3, "3+ families")
 	sw(OFF, "no route")
-	table.insert(legend, UI.spacer(4))
-	table.insert(legend, UI.row({
+	table.insert(legend, 1, UI.row({
 		UI.button("−", function() Graph.zoom(0.7) Graph.highlight() end, { width = 40, height = 34 }),
 		UI.button("+", function() Graph.zoom(1.4) Graph.highlight() end, { width = 40, height = 34 }),
 		UI.button("Fit", function()
@@ -284,7 +283,7 @@ function Graph.view(A, Practice)
 			Graph.highlight()
 		end, { width = 60, height = 34, size = 14 }),
 	}, 4))
-	table.insert(legend, UI.button(if linksOn then "Hide links" else "Show links", function()
+	table.insert(legend, 2, UI.button(if linksOn then "Hide links" else "Show links", function()
 		linksOn = not linksOn
 		Graph.links.Visible = linksOn
 		A.render()

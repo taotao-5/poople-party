@@ -31,6 +31,11 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
 end)
+-- Chat sits bottom-left, out of the way of the page.
+pcall(function()
+	local w = game:GetService("TextChatService"):WaitForChild("ChatWindowConfiguration", 5)
+	w.VerticalAlignment = Enum.VerticalAlignment.Bottom
+end)
 local gui = UI.new("ScreenGui", { Name = "Poople", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = me:WaitForChild("PlayerGui") })
 local scale = UI.new("UIScale", {})
 local root = UI.new("Frame", { BackgroundColor3 = C.bg, BorderSizePixel = 0, Parent = gui }, { scale })
@@ -838,6 +843,7 @@ function render()
 	end
 	pending = false
 	timerLabel, focusRow, pubBox = nil, nil, nil
+	Graph.detach()
 	local kids, m
 	local which
 	if not A.data then
@@ -880,7 +886,6 @@ function render()
 	end
 	local pos = if which == shown then page.CanvasPosition else Vector2.zero
 	shown = which
-	Graph.detach()
 	clear(page)
 	clear(overlay)
 	fill(page, kids)
