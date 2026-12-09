@@ -121,7 +121,7 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
 <li><b>From Google:</b> your Google account's name, email address, profile picture address and a user ID. These are held by the sign-in service (Firebase Authentication). They are never shown to other players.</li>
 <li><b>Your Poople username</b>, which other players see, and for up to 60 days after you change it, your previous username, so nobody else can take it.</li>
 <li><b>Your saved progress:</b> Dojo progress, Unlimited progress, daily results and streak.</li>
-<li><b>Your settings and favourite endgames:</b> the on/off choices in your account's Settings tab, and how often you chose each endgame in parties and Unlimited.</li>
+<li><b>Your settings and favourite endgames:</b> the on/off choices in your account's Settings, and how often you chose each endgame in parties and Unlimited.</li>
 <li><b>Multiplayer statistics:</b> games, wins, rounds played and solved, shortest paths, first finishes, words played and solving time.</li>
 <li><b>Leaderboard scores:</b> your Dojo XP, Unlimited word count and Party score. The <a href="/leaderboards">leaderboards</a> are public: anyone can see your username next to these scores, and a golden username shows you have solved every Unlimited word.</li>
 <li><b>Friends:</b> your friends list, pending friend requests and your friend invite code.</li></ul>

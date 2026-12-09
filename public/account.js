@@ -130,11 +130,12 @@ window.PA = (() => {
     return `<h3>Favourite endgames</h3>${top.length ? top.map((f, i) => `<div class="afav"><i>${i + 1}</i><b>${PICK.mask(f.word, PS.get('filter'))}</b><span>used ${f.used} time${f.used === 1 ? '' : 's'} · ${Math.round(100 * f.used / f.offered)}% of ${f.offered} chances</span></div>`).join('') : ''}
       <p class="ahint">${top.length ? 'Ranked by how often you pick an endgame when you have a choice, not by how often it comes up.' : 'Nothing yet. '}Counts solves in parties and Unlimited where more than one endgame was on a shortest line, or where you left the shortest line.</p>`;
   }
+  const GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.1z"/></svg>';
   addEventListener('poople-settings', () => draw());
   function draw() {
     if (!cfg || !cfg.accounts || !ready) { box.innerHTML = PS.button(); return; }
     box.innerHTML = PS.button() + (!signedIn ? '<button class="btn" data-a="signin">Sign in</button>'
-      : `<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`);
+      : `${me && me.name ? `<button class="btn ibtn" data-a="settings" title="Settings" aria-label="Settings">${GEAR}</button>` : ''}<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`);
     modal.hidden = !open || !signedIn || !me;
     if (modal.hidden) return;
     const msg = `<div class="error">${esc(err)}</div>${note ? `<div class="anote">${esc(note)}</div>` : ''}`;
@@ -164,7 +165,7 @@ window.PA = (() => {
     const focus = document.activeElement && modal.contains(document.activeElement) && document.activeElement.id;
     const old = keepVals && shown === (me.name ? tab : 'name') ? [...modal.querySelectorAll('input')].map(i => [i.id, i.value]) : [];
     keepVals = true; shown = me.name ? tab : 'name';
-    modal.innerHTML = `<div class="modal">${me.name ? `<div class="atabs"><button class="${tab === 'profile' ? 'on' : ''}" data-a="tab" data-tab="profile">Profile</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="tab" data-tab="friends">Friends${me.requests ? ` <span class="adot">${me.requests}</span>` : ''}</button><button class="${tab === 'settings' ? 'on' : ''}" data-a="tab" data-tab="settings">Settings</button><button data-a="close" title="Close">×</button></div>` : ''}${body}</div>`;
+    modal.innerHTML = `<div class="modal">${me.name && tab === 'settings' ? '<div class="atabs"><button data-a="close" title="Close">×</button></div>' : me.name ? `<div class="atabs"><button class="${tab === 'profile' ? 'on' : ''}" data-a="tab" data-tab="profile">Profile</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="tab" data-tab="friends">Friends${me.requests ? ` <span class="adot">${me.requests}</span>` : ''}</button><button data-a="close" title="Close">×</button></div>` : ''}${body}</div>`;
     for (const [id, v] of old) { const el = document.getElementById(id); if (el) el.value = v; }
     if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
   }
@@ -176,7 +177,8 @@ window.PA = (() => {
     const vals = { 'a-name': (document.getElementById('a-name') || {}).value || '', 'a-friend': (document.getElementById('a-friend') || {}).value || '' }, val = id => vals[id];
     switch (b.dataset.a) {
       case 'signin': return act(async () => { await loadFirebase(); await fb.signIn(); await refresh(); });
-      case 'open': open = true; confirmDelete = false; err = note = ''; draw(); if (tab === 'friends') loadFriends(); return;
+      case 'settings': tab = 'settings'; open = true; confirmDelete = false; err = note = ''; return draw();
+      case 'open': if (tab === 'settings') tab = 'profile'; open = true; confirmDelete = false; err = note = ''; draw(); if (tab === 'friends') loadFriends(); return;
       case 'close': open = false; return draw();
       case 'dismiss': invites = invites.filter(i => i.code !== b.dataset.code); return drawToasts();
       case 'invite': if (lobby) { lobby.send({ t: 'invite', uid: b.dataset.uid }); sent[b.dataset.uid] = 'Inviting…'; draw(); } return;
