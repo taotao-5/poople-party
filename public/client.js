@@ -133,6 +133,17 @@
     }
     return r;
   }
+  // Endgame sets and Custom practice: the bigame (or root) a word is being studied under, so hints and
+  // shown lines go through it. A word under several ticked boxes may go through any of them.
+  function viaOf(set, w) {
+    if (!set) return [];
+    const ls = set.custom ? Object.keys(C.sel).filter(id => C.sel[id] && CIDX[id] && !CIDX[id].kids).map(id => CIDX[id])
+      : set.id.startsWith('eg.') && CIDX[set.id.slice(3)] ? cleaves(CIDX[set.id.slice(3)]) : [];
+    return ls.filter(l => l.words.includes(w)).map(l => l.words.length === 1 && l.id.endsWith('.root') ? l.words[0] : l.label);
+  }
+  const through = (w, via) => via.includes(w) || closer(w).some(c => through(c, via));
+  const stepVia = (w, via) => (via.length && closer(w).find(c => through(c, via))) || NEXT.get(w);
+  const pathVia = (w, via) => { if (!via.length || !through(w, via)) return pathFrom(w); const r = [w]; while (r[r.length - 1] !== TARGET) r.push(stepVia(r[r.length - 1], via)); return r; };
   // A new category in dojo.json shows up in its menu without code changes.
   function buildTree(d) {
     EG = d.endgames; DOJO = d;
@@ -386,9 +397,9 @@
     if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).map(mk).join(' → ')}`}`
       + (g.gold ? `<div class="goldmsg">Every word solved! ${PA.name() ? 'Your username is now golden.' : 'Sign in to get a golden username.'}</div>` : g.counted ? '' : '<div class="sub">Hint used, so this word will come back.</div>');
     else if (g.done) {
-      const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).map(mk).join(' → ')}`
-        : g.own != null ? (g.own === best - OPEN ? `out of the opening in ${g.own}, the fewest possible` : `out of the opening in ${g.own}, fewest is ${best - OPEN}: ${pathFrom(g.start).slice(0, best - OPEN + 1).map(mk).join(' → ')}`)
-        : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathFrom(g.start).map(mk).join(' → ')}`;
+      const why = g.skipped ? `skipped · shortest is ${best}: ${pathVia(g.start, viaOf(s, g.start)).map(mk).join(' → ')}`
+        : g.own != null ? (g.own === best - OPEN ? `out of the opening in ${g.own}, the fewest possible` : `out of the opening in ${g.own}, fewest is ${best - OPEN}: ${pathVia(g.start, viaOf(s, g.start)).slice(0, best - OPEN + 1).map(mk).join(' → ')}`)
+        : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathVia(g.start, viaOf(s, g.start)).map(mk).join(' → ')}`;
       res = `<i class="dot ${g.grade}"></i>${GRADE[g.grade]} · ${why}${!g.skipped && g.hints ? ' · Hint used' : ''}`;
     }
     return `<div class="game"><div class="main">
@@ -485,7 +496,7 @@
       case 'p-next': newWord(); break;
       case 'p-skip': if (!P.g.done) { if (P.set) finish(true); else newWord(); } break;
       case 'p-undo': { const g = P.g; if (!g.done && g.path.length > 1 && !(P.set && P.set.noUndo)) { g.path.pop(); typed = ''; if (g.byHint[g.byHint.length - 1] === g.path.length) { g.byHint.pop(); g.hints--; } } break; }
-      case 'p-hint': { const g = P.g; if (!g.done) { g.hints++; g.byHint.push(g.path.length); return pmove(NEXT.get(g.path[g.path.length - 1])); } break; }
+      case 'p-hint': { const g = P.g; if (!g.done) { g.hints++; g.byHint.push(g.path.length); return pmove(stepVia(g.path[g.path.length - 1], viaOf(P.set, g.start))); } break; }
       case 'board': if (!PS.get('kb')) { kb.style.pointerEvents = 'auto'; kb.focus(); } return;
       default: return;
     }
