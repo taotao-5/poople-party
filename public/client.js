@@ -864,6 +864,7 @@
   }
 
   function render() {
+    document.documentElement.classList.remove('boot');
     const focused = document.activeElement && document.activeElement.id;
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;

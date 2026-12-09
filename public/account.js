@@ -47,7 +47,8 @@ window.PA = (() => {
   function pull(d) {
     const mine = local(), synced = Number(localStorage.getItem('poople-sync')) || 0;
     if (!d || !d.ts) return push();
-    if (d.ts <= synced) { if (localStorage.getItem('poople-dirty')) push(); return; }
+    // Also push when this browser holds progress the account lacks, or the account has no scores worked out yet.
+    if (d.ts <= synced) { if (localStorage.getItem('poople-dirty') || Object.keys(SYNC).some(k => mine[k] && mine[k] !== (d[k] || '')) || (mine.dojo && !me.xp && !me.unl)) push(); return; }
     localStorage.setItem('poople-sync', d.ts);
     let changed = false;
     for (const k of Object.keys(SYNC)) if (d[k] && d[k] !== mine[k]) { localStorage.setItem(SYNC[k], d[k]); changed = true; }

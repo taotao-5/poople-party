@@ -2,6 +2,8 @@
 window.PS = (() => {
   const KEYS = ['random', 'filter', 'kb', 'calm', 'cb', 'hideStats', 'noInvites', 'keepLobby'];
   const root = document.documentElement;
+  // The game page ships plain text for search engines inside #app; keep it unseen until the game draws over it.
+  root.classList.add('boot'); setTimeout(() => root.classList.remove('boot'), 4000);
   const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   let set = {};

@@ -391,3 +391,4 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 #osk button.w { flex: 1.6; font-size: 13px; }
 body.osk { padding-bottom: 170px; }
 body.osk #chat.closed { bottom: 176px; }
+html.boot #app { visibility: hidden; }

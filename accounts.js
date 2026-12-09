@@ -48,7 +48,9 @@ function memoryStore() {
   };
   let chain = Promise.resolve();
   const top = async (c, field, n) => [...col(c)].filter(([, d]) => d[field] > 0).sort((a, b) => b[1][field] - a[1][field]).slice(0, n).map(([id, d]) => [id, JSON.parse(JSON.stringify(d))]);
-  return { get: t.get, top, txn: fn => (chain = chain.catch(() => {}).then(() => fn(t))) };
+  // Like Firestore, a transaction refuses a read after its first write.
+  const strict = () => { let wrote = false; return { get: (c, id) => { if (wrote) throw new Error('Transaction read after a write'); return t.get(c, id); }, set: (c, id, d) => { wrote = true; t.set(c, id, d); }, del: (c, id) => { wrote = true; t.del(c, id); } }; };
+  return { get: t.get, top, txn: fn => (chain = chain.catch(() => {}).then(() => fn(strict()))) };
 }
 function firestoreStore(db) {
   const ref = (c, id) => db.collection(c).doc(id);
@@ -253,8 +255,9 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
         const ts = Date.now();
         const sc = dojo != null && dojoScores(dojo);
         await store.txn(async t => {
-          const d = (await t.get('userdata', uid)) || {}; if (dojo != null) d.dojo = dojo; if (daily != null) d.daily = daily; d.ts = ts; t.set('userdata', uid, d);
-          const u = sc && await t.get('users', uid);
+          // Firestore needs every read in a transaction to come before its first write.
+          const d = (await t.get('userdata', uid)) || {}, u = sc && await t.get('users', uid);
+          if (dojo != null) d.dojo = dojo; if (daily != null) d.daily = daily; d.ts = ts; t.set('userdata', uid, d);
           // Gold is kept once earned.
           if (u && (u.xp !== sc.xp || u.unl !== sc.unl || (sc.gold && !u.gold))) { u.xp = sc.xp; u.unl = sc.unl; if (sc.gold) u.gold = true; t.set('users', uid, u); }
         });
