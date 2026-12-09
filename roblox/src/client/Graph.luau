@@ -187,12 +187,16 @@ table.sort(SPOTS, function(a, b)
 end)
 local placed = {}
 local function label(n, bold)
+	if placed[n.w] then
+		return
+	end
+	placed[n.w] = true
 	local w, h = 50 / cam.z, 20 / cam.z
 	local x, y = n.x, n.y - DOT - h / 2
 	for _, s in SPOTS do
 		local cx, cy = n.x + s[1] * (w / 2 + DOT), n.y + s[2] * (h / 2 + DOT)
 		local free = true
-		for _, r in placed do
+		for _, r in ipairs(placed) do
 			if math.abs(r.x - cx) < w and math.abs(r.y - cy) < h then
 				free = false
 				break
