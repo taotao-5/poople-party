@@ -276,6 +276,32 @@ local function home()
 		}, W),
 		UI.row({ UI.button("How to play", go("how"), { height = 34, size = 14 }), UI.button("Poople solver", go("solve"), { height = 34, size = 14 }) }, 10),
 		if saved then nil else UI.hint("Progress can't be saved right now, so this visit won't be remembered."),
+		if owner then UI.button("Owner: check word list", go("audit"), { height = 30, size = 13 }) else nil,
+	}
+end
+-- Owner-only: asks the server to run Roblox's text filter over every word and lists the ones it blocks.
+local auditText = nil
+local function auditView()
+	if auditText == nil then
+		auditText = false
+		task.spawn(function()
+			local ok, res = pcall(Call.InvokeServer, Call, "audit")
+			auditText = if not ok or type(res) ~= "table" then "The check failed. Try again later." elseif #res == 0 then "NONE" else table.concat(res, " ")
+			if A.route == "audit" then
+				render()
+			end
+		end)
+	end
+	local box = nil
+	if auditText then
+		box = UI.input(auditText, "", 620, { size = 15, height = 120 })
+		box.TextEditable, box.TextWrapped, box.MultiLine = false, true, true
+	end
+	return {
+		UI.title("Word list check", true),
+		UI.hint(if auditText then "Words Roblox's filter blocks (a ? means the check failed for that word). Select the text and copy it." else "Checking every word with Roblox's filter. This takes a few minutes; keep this screen open.", 620),
+		box,
+		UI.button("‹ Home", go("home")),
 	}
 end
 local function howTo()
@@ -892,6 +918,8 @@ function render()
 			kids = leaderboards()
 		elseif A.route == "how" then
 			kids = howTo()
+		elseif A.route == "audit" then
+			kids = auditView()
 		elseif A.route == "home" then
 			kids = home()
 		else

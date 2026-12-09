@@ -456,16 +456,25 @@ local function audit(player)
 		end)
 		return if ok then res else nil
 	end
-	for _, w in Game.words do
-		local res = filtered(w)
-		if res == nil then
-			task.wait(2)
-			res = filtered(w)
+	-- Ten words per call keeps this under Roblox's filter rate limit; any batch that comes back changed is rechecked word by word.
+	for i = 1, #Game.words, 10 do
+		local batch = table.concat(Game.words, " ", i, math.min(i + 9, #Game.words))
+		local res = filtered(batch)
+		if res ~= batch then
+			for k = i, math.min(i + 9, #Game.words) do
+				local w = Game.words[k]
+				local one = filtered(w)
+				if one == nil then
+					task.wait(2)
+					one = filtered(w)
+				end
+				if one ~= w then
+					table.insert(flagged, if one == nil then w .. "?" else w)
+				end
+				task.wait(0.1)
+			end
 		end
-		if res ~= w then
-			table.insert(flagged, if res == nil then w .. "?" else w)
-		end
-		task.wait(0.05)
+		task.wait(0.1)
 	end
 	return flagged
 end
