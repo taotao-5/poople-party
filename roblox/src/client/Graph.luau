@@ -174,7 +174,17 @@ local function build()
 end
 
 -- Labels in crowded spots (around POOP) step to the nearest free place beside their dot.
-local SPOTS = { { 0, -1 }, { 0, 1 }, { 1, 0 }, { -1, 0 }, { 1, -1 }, { -1, -1 }, { 1, 1 }, { -1, 1 }, { 0, -2 }, { 0, 2 }, { 2, 0 }, { -2, 0 }, { 1, -2 }, { -1, -2 }, { 1, 2 }, { -1, 2 } }
+local SPOTS = {}
+for dx = -4, 4 do
+	for dy = -7, 7 do
+		if dx ~= 0 or dy ~= 0 then
+			table.insert(SPOTS, { dx, dy, (dx * 2.5) ^ 2 + dy ^ 2 + (if dy < 0 then 0 else 0.5) })
+		end
+	end
+end
+table.sort(SPOTS, function(a, b)
+	return a[3] < b[3]
+end)
 local placed = {}
 local function label(n, bold)
 	local w, h = 50 / cam.z, 20 / cam.z
