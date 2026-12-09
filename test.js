@@ -474,6 +474,55 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.ok((await api('set1', 'GET', 'me')).stats, 'your own stats stay visible');
     assert.ok((await api('set1', 'GET', 'profile/settwo')).stats);
     await api('set1', 'DELETE', 'me'); await api('set2', 'DELETE', 'me');
+
+    // admin panel: only the owner's account gets in
+    const code = async (who, method, body) => (await fetch(`http://localhost:${PORT}/api/admin`, { method, headers: who ? { Authorization: 'Bearer test:' + who, 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })).status;
+    await api('adm1', 'POST', 'username', { username: 'Admone' }); await api('owner', 'POST', 'username', { username: 'Bossy' });
+    assert.strictEqual(await code(null, 'GET'), 401); assert.strictEqual(await code('adm1', 'GET'), 403);
+    assert.strictEqual(await code('adm1', 'POST', { a: 'banner', text: 'x' }), 403);
+    assert.strictEqual((await api('adm1', 'GET', 'me')).owner, undefined); assert.strictEqual((await api('owner', 'GET', 'me')).owner, true);
+    // live view, kick and close
+    const a1 = await client(); a1.send({ t: 'create', name: 'One' }); await a1.until(s => s.code);
+    const a2 = await client(); a2.send({ t: 'join', code: a1.s.code, name: 'Two' }); await a2.until(s => s.code);
+    let view = await api('owner', 'GET', 'admin');
+    const lv = view.live.lobbies.find(l => l.code === a1.s.code);
+    assert.strictEqual(lv.players.length, 2); assert.ok(view.live.up >= 0); assert.ok(view.accounts >= 2);
+    await api('owner', 'POST', 'admin', { a: 'kick', code: lv.code, id: lv.players[1].id });
+    await sleep(100); assert.ok(/admin/.test(a2.error)); await a1.until(s => s.players.length === 1);
+    view = await api('owner', 'POST', 'admin', { a: 'close', code: lv.code });
+    await sleep(100); assert.ok(/closed by an admin/.test(a1.error)); assert.ok(!view.live.lobbies.some(l => l.code === lv.code));
+    assert.strictEqual(await code('owner', 'POST', { a: 'close', code: lv.code }), 404);
+    // accounts: search, leaderboards, ban, forced rename, reset
+    const hit = (await api('owner', 'POST', 'admin', { a: 'find', q: 'adm' })).found;
+    assert.strictEqual(hit.length, 1); assert.strictEqual(hit[0].name, 'Admone');
+    const dj = JSON.stringify({ unl: { done: '111' + '0'.repeat(starts.length - 3) } });
+    await api('adm1', 'PUT', 'data', { dojo: dj, ts: Date.now() });
+    const onBoard = async () => (await api(null, 'GET', 'leaderboards')).unlimited.some(e => e.name === 'Admone');
+    if (await onBoard()) {
+      assert.strictEqual((await api('owner', 'POST', 'admin', { a: 'board', uid: 'adm1', on: false })).user.noBoard, true); assert.ok(!await onBoard());
+      await api('owner', 'POST', 'admin', { a: 'board', uid: 'adm1', on: true }); assert.ok(await onBoard());
+    } else assert.fail('test account did not reach the Unlimited board');
+    assert.strictEqual(await code('owner', 'POST', { a: 'ban', uid: 'owner', on: true }), 400);
+    assert.strictEqual((await api('owner', 'POST', 'admin', { a: 'ban', uid: 'adm1', on: true })).user.ban, true);
+    assert.strictEqual((await api('adm1', 'GET', 'me')).banned, true); assert.ok(!await onBoard());
+    assert.strictEqual((await fetch(`http://localhost:${PORT}/api/settings`, { method: 'PUT', headers: { Authorization: 'Bearer test:adm1', 'Content-Type': 'application/json' }, body: '{}' })).status, 403);
+    await api('owner', 'POST', 'admin', { a: 'ban', uid: 'adm1', on: false }); assert.strictEqual((await api('adm1', 'GET', 'me')).name, 'Admone'); assert.ok(await onBoard());
+    assert.strictEqual((await api('owner', 'POST', 'admin', { a: 'rename', uid: 'adm1' })).user.name, null);
+    assert.strictEqual((await api('adm1', 'GET', 'me')).name, null);
+    assert.strictEqual((await api('adm2', 'POST', 'username', { username: 'Admone' })).name, 'Admone', 'the taken-away name is free');
+    assert.strictEqual((await api('adm1', 'POST', 'username', { username: 'Admnew' })).name, 'Admnew');
+    assert.strictEqual((await api('owner', 'POST', 'admin', { a: 'reset', uid: 'adm1' })).user.stats.games, 0);
+    // banner and filter list
+    await api('owner', 'POST', 'admin', { a: 'banner', text: ' Hello all ' });
+    assert.strictEqual((await api(null, 'GET', 'config')).banner, 'Hello all');
+    await api('owner', 'POST', 'admin', { a: 'banner', text: '' }); assert.strictEqual((await api(null, 'GET', 'config')).banner, undefined);
+    assert.strictEqual(await code('owner', 'POST', { a: 'bad', words: ['ZZZZ'] }), 400);
+    const nb = await api('owner', 'POST', 'admin', { a: 'bad', words: ['boob', 'CRAP'] });
+    assert.deepStrictEqual(nb.bad, ['BOOB', 'CRAP']); assert.deepStrictEqual((await api(null, 'GET', 'config')).bad, ['BOOB', 'CRAP']);
+    PICK.setBad(nb.bad); assert.strictEqual(nb.hidden, starts.filter(w => !K.clean(w)).length); assert.ok(!K.clean('CRAP') && K.clean('SHIT'));
+    const def = await api('owner', 'POST', 'admin', { a: 'bad', words: null });
+    assert.deepStrictEqual(def.bad, PICK.DEFAULT_BAD); PICK.setBad(def.bad); assert.ok(!K.clean('SHIT'));
+    for (const w of ['adm1', 'adm2', 'owner']) await api(w, 'DELETE', 'me');
   }
 
   console.log('ALL TESTS PASSED');

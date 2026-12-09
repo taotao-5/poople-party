@@ -50,7 +50,9 @@ function memoryStore() {
   const top = async (c, field, n) => [...col(c)].filter(([, d]) => d[field] > 0).sort((a, b) => b[1][field] - a[1][field]).slice(0, n).map(([id, d]) => [id, JSON.parse(JSON.stringify(d))]);
   // Like Firestore, a transaction refuses a read after its first write.
   const strict = () => { let wrote = false; return { get: (c, id) => { if (wrote) throw new Error('Transaction read after a write'); return t.get(c, id); }, set: (c, id, d) => { wrote = true; t.set(c, id, d); }, del: (c, id) => { wrote = true; t.del(c, id); } }; };
-  return { get: t.get, top, txn: fn => (chain = chain.catch(() => {}).then(() => fn(strict()))) };
+  const count = async c => col(c).size;
+  const prefix = async (c, field, q, n) => [...col(c)].filter(([, d]) => typeof d[field] === 'string' && d[field].startsWith(q)).slice(0, n).map(([id, d]) => [id, JSON.parse(JSON.stringify(d))]);
+  return { get: t.get, top, count, prefix, txn: fn => (chain = chain.catch(() => {}).then(() => fn(strict()))) };
 }
 function firestoreStore(db) {
   const ref = (c, id) => db.collection(c).doc(id);
@@ -58,6 +60,8 @@ function firestoreStore(db) {
   return {
     get: async (c, id) => data(await ref(c, id).get()),
     top: async (c, field, n) => (await db.collection(c).orderBy(field, 'desc').limit(n).get()).docs.map(d => [d.id, d.data()]),
+    count: async c => (await db.collection(c).count().get()).data().count,
+    prefix: async (c, field, q, n) => (await db.collection(c).where(field, '>=', q).where(field, '<', q + '\uf8ff').limit(n).get()).docs.map(d => [d.id, d.data()]),
     txn: fn => db.runTransaction(tx => fn({
       get: async (c, id) => data(await tx.get(ref(c, id))),
       set: (c, id, d) => { tx.set(ref(c, id), d); },
@@ -66,7 +70,7 @@ function firestoreStore(db) {
   };
 }
 
-module.exports = function ({ lobbyOf, online, DIST, starts }) {
+module.exports = function ({ lobbyOf, online, DIST, starts, live, closeLobby, kick, dropUid, badChanged }) {
   // The site owner's account, recognised by the verified Google email on its sign-in.
   const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'poopleparty1@gmail.com').toLowerCase(), owners = new Set();
   let verify = null, store = null, deleteAuthUser = async () => {}, webConfig = null;
@@ -86,18 +90,22 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
   const enabled = !!store;
   // Leaderboards live in server memory: read once at start (at most BOARD_SIZE accounts per board), then kept
   // current from every account record the server reads or writes, so viewing them costs no database reads.
-  const K = require('./public/pick')(DIST);
+  const PICK = require('./public/pick'), K = PICK(DIST);
   const XP = SCORE.xpTable(require('./public/dojo.json'), DIST), UNL_N = starts.length;
   const boards = Object.fromEntries(Object.keys(BOARDS).map(b => [b, new Map()])), golds = new Set();
   const seen = (uid, u) => {
     if (u && u.gold) golds.add(uid); else golds.delete(uid);
-    for (const b of Object.keys(BOARDS)) { const v = u && u.name ? u[BOARDS[b]] : 0; if (v > 0) boards[b].set(uid, { name: u.name, v, gold: !!u.gold }); else boards[b].delete(uid); }
+    for (const b of Object.keys(BOARDS)) { const v = u && u.name && !u.ban && !u.noBoard ? u[BOARDS[b]] : 0; if (v > 0) boards[b].set(uid, { name: u.name, v, gold: !!u.gold }); else boards[b].delete(uid); }
   };
   const raw = store;
   if (store) store = cached(store, seen);
   const loaded = !raw ? Promise.resolve() : Promise.all(Object.keys(BOARDS).map(async b => {
-    for (const [uid, u] of await raw.top('users', BOARDS[b], BOARD_SIZE)) if (!boards[b].has(uid) && u.name && u[BOARDS[b]] > 0) boards[b].set(uid, { name: u.name, v: u[BOARDS[b]], gold: !!u.gold });
+    for (const [uid, u] of await raw.top('users', BOARDS[b], BOARD_SIZE)) if (!boards[b].has(uid) && u.name && !u.ban && !u.noBoard && u[BOARDS[b]] > 0) boards[b].set(uid, { name: u.name, v: u[BOARDS[b]], gold: !!u.gold });
   })).catch(e => console.error('leaderboards', e.message));
+  // Site-wide choices made in the admin panel: the announcement banner and the language filter list.
+  const site = { banner: '', bad: null };
+  const applyBad = () => { PICK.setBad(site.bad || PICK.DEFAULT_BAD); if (badChanged) badChanged(); };
+  const siteLoaded = !raw ? Promise.resolve() : raw.get('admin', 'site').then(d => { if (d) { site.banner = d.banner || ''; site.bad = Array.isArray(d.bad) ? d.bad : null; if (site.bad) applyBad(); } }).catch(e => console.error('site settings', e.message));
   const leaderboards = () => Object.fromEntries(Object.keys(BOARDS).map(b => [b, [...boards[b].values()].sort((x, y) => y.v - x.v || (x.name < y.name ? -1 : 1)).slice(0, BOARD_SIZE)]));
   // Dojo XP and Unlimited progress are worked out here from the synced Dojo save, not taken from the browser as numbers.
   function dojoScores(json) {
@@ -125,7 +133,8 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
       return u;
     });
   }
-  const nameOf = async uid => { const u = uid && enabled ? await store.get('users', uid) : null; return u && u.name; };
+  // A banned account has no name here, so the game server treats it as signed out.
+  const nameOf = async uid => { const u = uid && enabled ? await store.get('users', uid) : null; return u && !u.ban && u.name; };
   const pub = (uid, u) => ({ uid, name: u.name, stats: u.stats, created: u.created, xp: u.xp || 0, unl: u.unl || 0, ps: u.ps || 0, gold: !!u.gold });
   // What other players see: multiplayer stats are left out when the owner hides them.
   const seenBy = (uid, u) => (u.set && u.set.hideStats ? { ...pub(uid, u), stats: null } : pub(uid, u));
@@ -230,7 +239,7 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
     if (!url.startsWith('/api/') || url === '/api/lobbies') return false;
     const out = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
     (async () => {
-      if (url === '/api/config') return out(200, { accounts: enabled, firebase: webConfig });
+      if (url === '/api/config') { await siteLoaded; return out(200, { accounts: enabled, firebase: webConfig, banner: site.banner || undefined, bad: site.bad || undefined }); }
       if (!enabled) return out(404, { error: 'Accounts are not enabled' });
       const m = req.method;
       if (m === 'GET' && url === '/api/leaderboards') { await loaded; return out(200, leaderboards()); }
@@ -242,6 +251,12 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
       const uid = await uidOf((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!uid) return out(401, { error: 'Sign in again' });
       const body = m === 'GET' ? {} : await readBody(req);
+      if (url === '/api/admin') {
+        if (!owners.has(uid)) return out(403, { error: 'Not allowed' });
+        return out(200, m === 'GET' ? await adminView() : await adminAction(uid, body));
+      }
+      const mine = await store.get('users', uid);
+      if (mine && mine.ban) return url === '/api/me' && m === 'GET' ? out(200, { uid, banned: true }) : out(403, { error: 'This account is banned' });
       if (url === '/api/me' && m === 'GET') {
         const u = await account(uid), d = await store.get('userdata', uid);
         return out(200, { ...pub(uid, u), set: u.set || null, fav: u.fav || null, requests: u.reqIn.length, data: d || null, owner: owners.has(uid) || undefined, nameNext: u.nameAt && u.nameAt + CHANGE_MS > Date.now() ? u.nameAt + CHANGE_MS : 0 });
@@ -274,6 +289,50 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
       out(404, { error: 'Not found' });
     })().catch(e => { if (!e.status) console.error(e); if (!res.headersSent) out(e.status || 500, { error: e.status ? e.message : 'Something went wrong' }); });
     return true;
+  }
+
+  // Admin panel, for the site owner's account only.
+  const adminUser = (uid, u) => ({ uid, name: u.name, was: u.name ? undefined : (u.old || []).slice(-1)[0], created: u.created, stats: u.stats, xp: u.xp || 0, unl: u.unl || 0, ps: u.ps || 0, gold: !!u.gold, ban: !!u.ban, noBoard: !!u.noBoard, online: online(uid), friends: u.friends.length });
+  const adminView = async () => ({ live: live ? live() : null, accounts: await raw.count('users').catch(() => null), banner: site.banner, bad: site.bad || PICK.DEFAULT_BAD, defaultBad: PICK.DEFAULT_BAD });
+  const saveSite = () => store.txn(async t => { t.set('admin', 'site', { banner: site.banner, bad: site.bad }); });
+  async function adminAction(self, b) {
+    const edit = async (uid, fn) => {
+      if (typeof uid !== 'string' || !uid) throw fail(400, 'No account given');
+      const r = await store.txn(async t => { const u = await t.get('users', uid); if (!u) throw fail(404, 'No such account'); const names = fn(u) || []; for (const n of names) t.del('names', n); t.set('users', uid, u); return u; });
+      seen(uid, r);
+      return { user: adminUser(uid, r) };
+    };
+    switch (b.a) {
+      case 'find': {
+        const q = String(b.q || '').trim().toLowerCase();
+        if (!/^[a-z0-9_]{1,16}$/.test(q)) throw fail(400, 'Type the start of a username');
+        return { found: (await raw.prefix('users', 'lower', q, 20)).map(([uid, u]) => adminUser(uid, u)) };
+      }
+      case 'ban': {
+        if (b.uid === self) throw fail(400, 'You cannot ban your own account');
+        const r = await edit(b.uid, u => { if (b.on) u.ban = true; else delete u.ban; });
+        if (b.on && dropUid) dropUid(b.uid);
+        return r;
+      }
+      case 'board': return edit(b.uid, u => { if (b.on) delete u.noBoard; else u.noBoard = true; });
+      // The name is freed at once and the account must choose a new one before it can play signed in.
+      case 'rename': {
+        const r = await edit(b.uid, u => { const n = u.lower; if (n) u.old = [...(u.old || []).filter(x => x !== n), n].slice(-5); u.name = null; u.lower = null; delete u.nameAt; return n ? [n] : []; });
+        if (dropUid) dropUid(b.uid);
+        return r;
+      }
+      case 'reset': return edit(b.uid, u => { u.stats = Object.fromEntries(STAT_KEYS.map(k => [k, 0])); u.ps = 0; delete u.fav; });
+      case 'banner': site.banner = String(b.text || '').trim().slice(0, 200); await saveSite(); return { banner: site.banner };
+      case 'bad': {
+        const words = b.words === null ? null : [...new Set((Array.isArray(b.words) ? b.words : []).map(w => String(w).toUpperCase()))];
+        if (words) { const no = words.filter(w => !DIST.has(w) || w === 'POOP'); if (no.length) throw fail(400, 'Not in the word list: ' + no.slice(0, 8).join(', ')); if (words.length > 200) throw fail(400, 'Too many words'); }
+        site.bad = words && words.sort(); applyBad(); await saveSite();
+        return { bad: site.bad || PICK.DEFAULT_BAD, hidden: starts.filter(w => !K.clean(w)).length };
+      }
+      case 'close': if (!closeLobby || !closeLobby(String(b.code))) throw fail(404, 'That lobby is gone'); return { live: live() };
+      case 'kick': if (!kick || !kick(String(b.code), String(b.id))) throw fail(404, 'That player is gone'); return { live: live() };
+    }
+    throw fail(400, 'Unknown action');
   }
 
   const areFriends = async (a, b) => { const u = enabled && typeof b === 'string' ? await store.get('users', a) : null; return !!u && u.friends.includes(b); };

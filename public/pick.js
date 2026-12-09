@@ -1,7 +1,10 @@
 // Start-word picking, the language filter and favourite-endgame counting, shared by the browser and the server.
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.PICK = make(); })(this, function () {
   const TARGET = 'POOP', RECENT = 5, TRIES = 40;
-  const BAD = new Set(['ANAL', 'ANUS', 'ARSE', 'BOOB', 'CLIT', 'COCK', 'DICK', 'JIZZ', 'NAZI', 'PISS', 'PORN', 'SEXY', 'SHIT', 'TITS', 'WANK']);
+  const DEFAULT_BAD = ['ANAL', 'ANUS', 'ARSE', 'BOOB', 'CLIT', 'COCK', 'DICK', 'JIZZ', 'NAZI', 'PISS', 'PORN', 'SEXY', 'SHIT', 'TITS', 'WANK'];
+  // The site owner can change the list from the admin panel; every picker then forgets what it worked out from the old one.
+  const BAD = new Set(DEFAULT_BAD), resets = [];
+  const setBad = list => { BAD.clear(); for (const w of list) BAD.add(w); for (const f of resets) f(); };
   const mask = (w, on) => (on && BAD.has(w) ? '****' : w);
   // DIST: Map word -> steps to POOP.
   return Object.assign(function (DIST) {
@@ -21,6 +24,7 @@
     // Language filter: a word stays only if it is clean and some shortest line from it uses clean words only,
     // so a filtered game never needs more steps than an unfiltered one.
     const okMemo = new Map([[TARGET, true]]);
+    resets.push(() => { okMemo.clear(); okMemo.set(TARGET, true); });
     const clean = w => {
       if (!okMemo.has(w)) okMemo.set(w, DIST.has(w) && !BAD.has(w) && closer(w).some(clean));
       return okMemo.get(w);
@@ -79,7 +83,7 @@
       return true;
     }
     return { closer, clean, cleanPath, similar, pick, shuffle, bigames, countFav };
-  }, { BAD, mask, RECENT,
+  }, { BAD, DEFAULT_BAD, setBad, mask, RECENT,
     // Ranked by how often a bigame was chosen when it was an option, steadied so one lucky use does not top the list.
     topFav(fav, n) {
       return Object.entries(fav || {}).filter(([w, f]) => /^[A-Z]{4}$/.test(w) && Array.isArray(f) && f[0] > 0)

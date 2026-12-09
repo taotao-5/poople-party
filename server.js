@@ -32,7 +32,7 @@ const NEXT = new Map();
 const START_WORDS = [...DIST.keys()].filter(w => DIST.get(w) >= 2);
 // Start-word picking: semi-random (similar lines kept apart) and the language filter.
 const PICK = require('./public/pick'), K = PICK(DIST);
-const CLEAN_STARTS = START_WORDS.filter(K.clean);
+let CLEAN_STARTS = START_WORDS.filter(K.clean);
 
 function shortestPath(word) {
   const p = [word];
@@ -56,6 +56,34 @@ const presence = new Map();
 const ACC = require('./accounts')({
   online: uid => presence.has(uid),
   DIST, starts: START_WORDS,
+  // Admin panel: what is happening on the server right now, and the owner's actions on lobbies.
+  live: () => ({
+    up: Math.round(process.uptime()), sockets: wss.clients.size, online: presence.size,
+    lobbies: [...lobbies.values()].map(l => ({ code: l.code, name: l.settings.name, public: l.settings.public, mode: l.settings.mode, state: l.state, round: l.round,
+      players: l.players.map(p => ({ id: p.id, name: p.name, user: p.uname || undefined, host: p.id === l.hostId || undefined, offline: p.offline || undefined })) })),
+  }),
+  closeLobby(code) {
+    const l = lobbies.get(code);
+    if (!l) return false;
+    for (const p of [...l.players]) { send(p.ws, { t: 'error', msg: 'This lobby was closed by an admin' }); removePlayer(l, p, 'was removed'); }
+    clearTimeout(l.timer); lobbies.delete(code);
+    return true;
+  },
+  kick(code, id) {
+    const l = lobbies.get(code), p = l && l.players.find(q => q.id === id);
+    if (!p) return false;
+    if (p.bid) l.banned.add(p.bid);
+    if (p.uid) l.banned.add('u:' + p.uid);
+    send(p.ws, { t: 'error', msg: 'You were removed from the lobby by an admin' });
+    removePlayer(l, p, 'was removed by an admin');
+    return true;
+  },
+  // A banned or renamed account leaves its lobbies and stops showing as online.
+  dropUid(uid) {
+    for (const l of [...lobbies.values()]) for (const p of l.players.filter(q => q.uid === uid)) { send(p.ws, { t: 'error', msg: 'You were removed from the lobby by an admin' }); removePlayer(l, p, 'was removed by an admin'); }
+    for (const ws of presence.get(uid) || []) ws.close();
+  },
+  badChanged() { CLEAN_STARTS = START_WORDS.filter(K.clean); },
   lobbyOf(uid) {
     for (const l of lobbies.values()) if (l.players.some(p => p.uid === uid)) return l.settings.public ? { code: l.code, full: l.players.length >= l.settings.playerLimit } : { private: true };
     return null;

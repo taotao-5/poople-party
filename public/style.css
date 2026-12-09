@@ -303,7 +303,7 @@ a.btn { text-align: center; }
 /* Accounts */
 #acct { position: fixed; top: 12px; right: 14px; z-index: 15; }
 #acct .btn { padding: 7px 14px; font-size: 14px; }
-body.noacct #acct [data-a]:not([data-a=settings]), body.ingame #acct { display: none; }
+body.noacct #acct [data-a]:not([data-a=settings]):not([data-a=admin]), body.ingame #acct { display: none; }
 .adot { display: inline-block; margin-left: 6px; background: #b3261e; color: #fff; border-radius: 999px; font-size: 12px; padding: 0 7px; }
 #acct-modal { position: fixed; inset: 0; background: rgba(40,40,45,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 40; }
 #acct-modal[hidden] { display: none; }
@@ -392,3 +392,18 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
 body.osk { padding-bottom: 170px; }
 body.osk #chat.closed { bottom: 176px; }
 html.boot #app { visibility: hidden; }
+#banner { background: var(--brown); color: #fff; font-weight: 600; font-size: 14px; text-align: center; padding: 8px 40px; position: relative; }
+#banner button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #fff; font-size: 20px; cursor: pointer; padding: 0 8px; }
+body.ingame #banner { display: none; }
+#acct, #theme-solo { top: calc(12px + var(--bh, 0px)); }
+.modal.adminw { max-width: 640px; }
+.adsec { border-top: 1.5px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.adsec h3 { margin: 0; }
+.adcard { border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.adcard span.sub { color: var(--muted); font-size: 13px; }
+.adcard .btn, .adsec > .arow .btn { padding: 6px 12px; font-size: 13px; }
+.adbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.adtag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--stripe2); font-size: 12px; font-weight: 700; margin-left: 6px; }
+.adtag.bad { background: var(--red); color: #fff; }
+#ad-bad { font: inherit; font-size: 14px; min-height: 84px; resize: vertical; text-transform: uppercase; }
+.abanned { color: var(--red); font-size: 13px; font-weight: 700; }

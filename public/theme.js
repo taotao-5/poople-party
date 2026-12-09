@@ -38,5 +38,24 @@ window.PS = (() => {
     const draw = () => { d.innerHTML = api.button(); };
     draw(); addEventListener('poople-settings', draw);
   });
+  // Site-wide choices from the admin panel: an announcement banner and the language filter list.
+  function banner(text) {
+    let el = document.getElementById('banner');
+    let gone = null; try { gone = sessionStorage.getItem('poople-banner-x'); } catch {}
+    if (!text || gone === text) { if (el) el.remove(); root.style.removeProperty('--bh'); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'banner'; el.innerHTML = '<span></span><button type="button" title="Hide" aria-label="Hide">×</button>'; document.body.prepend(el);
+      el.lastChild.onclick = () => { try { sessionStorage.setItem('poople-banner-x', el.firstChild.textContent); } catch {} banner(''); }; }
+    el.firstChild.textContent = text;
+    root.style.setProperty('--bh', el.offsetHeight + 'px');
+  }
+  api.banner = banner;
+  const dom = new Promise(r => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', r) : r()));
+  api.config = fetch('/api/config').then(r => r.json()).catch(() => null);
+  api.config.then(async c => {
+    await dom;
+    if (!c) return;
+    if (c.bad && window.PICK) { PICK.setBad(c.bad); dispatchEvent(new Event('poople-settings')); }
+    banner(c.banner);
+  });
   return api;
 })();
