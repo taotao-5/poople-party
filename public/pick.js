@@ -1,0 +1,89 @@
+// Start-word picking, the language filter and favourite-endgame counting, shared by the browser and the server.
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.PICK = make(); })(this, function () {
+  const TARGET = 'POOP', RECENT = 5, TRIES = 40;
+  const BAD = new Set(['ANAL', 'ANUS', 'ARSE', 'BOOB', 'CLIT', 'COCK', 'DICK', 'JIZZ', 'NAZI', 'PISS', 'PORN', 'SEXY', 'SHIT', 'TITS', 'WANK']);
+  const mask = (w, on) => (on && BAD.has(w) ? '****' : w);
+  // DIST: Map word -> steps to POOP.
+  return Object.assign(function (DIST) {
+    const closerMemo = new Map();
+    const closer = w => {
+      let r = closerMemo.get(w);
+      if (r) return r;
+      r = [];
+      const d = DIST.get(w);
+      for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
+        const y = w.slice(0, i) + String.fromCharCode(c) + w.slice(i + 1);
+        if (DIST.get(y) === d - 1) r.push(y);
+      }
+      closerMemo.set(w, r);
+      return r;
+    };
+    // Language filter: a word stays only if it is clean and some shortest line from it uses clean words only,
+    // so a filtered game never needs more steps than an unfiltered one.
+    const okMemo = new Map([[TARGET, true]]);
+    const clean = w => {
+      if (!okMemo.has(w)) okMemo.set(w, DIST.has(w) && !BAD.has(w) && closer(w).some(clean));
+      return okMemo.get(w);
+    };
+    const cleanPath = w => { const p = [w]; while (p[p.length - 1] !== TARGET) p.push(closer(p[p.length - 1]).find(clean)); return p; };
+    // Semi-random: the "middle" of a word is every word on its shortest lines after the start and before the
+    // last two words ahead of POOP. Two starts are similar when most of the smaller middle is in the other,
+    // so a shared ending or root alone never counts.
+    const midMemo = new Map();
+    const mid = w => {
+      let s = midMemo.get(w);
+      if (!s) { s = new Set(); for (const c of closer(w)) if (DIST.get(c) >= 3) { s.add(c); for (const x of mid(c)) s.add(x); } midMemo.set(w, s); }
+      return s;
+    };
+    const similar = (a, b) => {
+      if (a === b) return true;
+      let A = mid(a), B = mid(b);
+      if (A.size > B.size) [A, B] = [B, A];
+      if (!A.size) return false;
+      let n = 0; for (const x of A) if (B.has(x)) n++;
+      return n * 2 > A.size;
+    };
+    const fresh = (w, recent) => !recent.some(r => similar(w, r));
+    // One start from pool, avoiding lines like the last few given. recent is updated in place.
+    function pick(pool, recent, trueRandom) {
+      let w = pool[Math.floor(Math.random() * pool.length)];
+      if (!trueRandom) for (let i = 0; i < TRIES && !fresh(w, recent); i++) w = pool[Math.floor(Math.random() * pool.length)];
+      recent.push(w); while (recent.length > RECENT) recent.shift();
+      return w;
+    }
+    // Shuffles q, then (unless trueRandom) moves words back so similar lines are not close together.
+    function shuffle(q, trueRandom) {
+      for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+      if (trueRandom) return q;
+      for (let i = 1; i < q.length; i++) {
+        const recent = q.slice(Math.max(0, i - RECENT), i);
+        for (let j = i; j < Math.min(q.length, i + TRIES); j++) if (fresh(q[j], recent)) { [q[i], q[j]] = [q[j], q[i]]; break; }
+      }
+      return q;
+    }
+    // Favourite endgames: the bigames (words two steps from POOP) on the shortest lines from w.
+    const bgMemo = new Map();
+    const bigames = w => {
+      let s = bgMemo.get(w);
+      if (!s) { s = new Set(); if (DIST.get(w) === 2) s.add(w); else for (const c of closer(w)) for (const x of bigames(c)) s.add(x); bgMemo.set(w, s); }
+      return s;
+    };
+    // A finished path counts toward favourites only when the player had a choice: several bigames were on
+    // shortest lines, or they went through one that was not. fav: { WORD: [used, offered] }.
+    function countFav(fav, path) {
+      const start = path[0], used = path[path.length - 3];
+      if (path[path.length - 1] !== TARGET || !(DIST.get(start) >= 3) || DIST.get(used) !== 2) return false;
+      const opts = bigames(start);
+      if (opts.size < 2 && opts.has(used)) return false;
+      for (const o of new Set([...opts, used])) { const f = fav[o] || (fav[o] = [0, 0]); f[1]++; if (o === used) f[0]++; }
+      return true;
+    }
+    return { closer, clean, cleanPath, similar, pick, shuffle, bigames, countFav };
+  }, { BAD, mask, RECENT,
+    // Ranked by how often a bigame was chosen when it was an option, steadied so one lucky use does not top the list.
+    topFav(fav, n) {
+      return Object.entries(fav || {}).filter(([w, f]) => /^[A-Z]{4}$/.test(w) && Array.isArray(f) && f[0] > 0)
+        .map(([w, f]) => ({ word: w, used: f[0], offered: f[1], rate: f[0] / (f[1] + 2) }))
+        .sort((a, b) => b.rate - a.rate || b.used - a.used || (a.word < b.word ? -1 : 1)).slice(0, n || 5);
+    } });
+});

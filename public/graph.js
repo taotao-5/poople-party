@@ -84,10 +84,11 @@
       for (const y of ring1) for (const z of byWord.get(y).n.nb) if (lit.get(z) === 2) hi2.push([byWord.get(y), byWord.get(z)]);
     } else if (pathSet) { lit = new Map([...pathSet].map(x => [x, 1])); hi = pathEdges; }
     else if (st.ties) name = false, lit = new Map(N.filter(v => v.n.f.length > 1).map(v => [v.n.w, 1]));
+    const dk = window.PS && PS.dark(), mk = w => (window.PICK ? PICK.mask(w, window.PS && PS.get('filter')) : w);
     const line = (es, style, lw) => { ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.beginPath(); for (const [a, b] of es) { ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); } ctx.stroke(); };
-    line(E, lit ? 'rgba(90,90,100,.05)' : 'rgba(90,90,100,.16)', 1);
-    if (hi2.length) line(hi2, 'rgba(60,60,70,.35)', 1);
-    if (hi.length) line(hi, pathSet && !ring1 ? BROWN : 'rgba(20,20,25,.85)', pathSet && !ring1 ? 3 : 1.8);
+    line(E, dk ? (lit ? 'rgba(170,170,185,.06)' : 'rgba(170,170,185,.18)') : lit ? 'rgba(90,90,100,.05)' : 'rgba(90,90,100,.16)', 1);
+    if (hi2.length) line(hi2, dk ? 'rgba(200,200,215,.4)' : 'rgba(60,60,70,.35)', 1);
+    if (hi.length) line(hi, pathSet && !ring1 ? (dk ? '#dba274' : BROWN) : dk ? 'rgba(235,235,245,.9)' : 'rgba(20,20,25,.85)', pathSet && !ring1 ? 3 : 1.8);
     const col = v => (st.color === 'steps' ? v.n.cd : v.n.cf), labels = [];
     for (const pass of [0, 1]) for (const v of N) {
       const l = lit ? lit.get(v.n.w) : 1, on = l != null;
@@ -96,7 +97,7 @@
       if (x < -r || y < -r || x > w + r || y > h + r) continue;
       ctx.globalAlpha = on ? (l === 2 ? 0.75 : 1) : 0.13;
       ctx.fillStyle = col(v); ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
-      if (on && lit && l < 2) { ctx.lineWidth = l === 0 ? 3 : 1.5; ctx.strokeStyle = '#111'; ctx.stroke(); }
+      if (on && lit && l < 2) { ctx.lineWidth = l === 0 ? 3 : 1.5; ctx.strokeStyle = dk ? '#f2f2f6' : '#111'; ctx.stroke(); }
       else if (v.n.d == null && r > 2) { ctx.lineWidth = 1; ctx.strokeStyle = '#a9a9b2'; ctx.stroke(); }
       ctx.globalAlpha = 1;
       const inside = r >= 12, want = v.n.w === TARGET || (st.labels === 'all' ? r > 2.5 || (lit && on) : st.labels === 'auto' ? inside || (lit && name && on && (l < 2 || lit.size < 120)) : lit && l === 0);
@@ -104,8 +105,8 @@
     }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const [v, x, y, r, inside] of labels) {
-      if (inside) { ctx.font = `800 ${Math.min(r * 0.62, 60)}px "Open Sans", sans-serif`; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 2; ctx.strokeText(v.n.w, x, y); ctx.fillText(v.n.w, x, y); }
-      else { ctx.font = '700 11px "Open Sans", sans-serif'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeText(v.n.w, x, y - r - 7); ctx.fillStyle = '#111'; ctx.fillText(v.n.w, x, y - r - 7); }
+      if (inside) { ctx.font = `800 ${Math.min(r * 0.62, 60)}px "Open Sans", sans-serif`; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 2; ctx.strokeText(mk(v.n.w), x, y); ctx.fillText(mk(v.n.w), x, y); }
+      else { ctx.font = '700 11px "Open Sans", sans-serif'; ctx.strokeStyle = dk ? '#17171a' : '#fff'; ctx.lineWidth = 3; ctx.strokeText(mk(v.n.w), x, y - r - 7); ctx.fillStyle = dk ? '#ececf0' : '#111'; ctx.fillText(mk(v.n.w), x, y - r - 7); }
     }
   }
 
@@ -119,7 +120,7 @@
     if (!hover) { el.hidden = true; return; }
     const n = hover.n;
     el.hidden = false;
-    el.innerHTML = `<b>${n.w}</b> · ${n.deg} connection${n.deg === 1 ? '' : 's'} · ${n.lines != null ? `${n.lines.toLocaleString()} line${n.lines === 1 ? '' : 's'} · ` : ''}${n.w === TARGET ? 'the target' : n.d == null ? 'cannot reach POOP' : `${n.d} step${n.d === 1 ? '' : 's'} from POOP`}${n.f.length ? ` · ${n.f.length > 1 ? 'tie: ' : ''}${n.f.join(', ')}` : ''}`;
+    el.innerHTML = `<b>${window.PICK ? PICK.mask(n.w, window.PS && PS.get('filter')) : n.w}</b> · ${n.deg} connection${n.deg === 1 ? '' : 's'} · ${n.lines != null ? `${n.lines.toLocaleString()} line${n.lines === 1 ? '' : 's'} · ` : ''}${n.w === TARGET ? 'the target' : n.d == null ? 'cannot reach POOP' : `${n.d} step${n.d === 1 ? '' : 's'} from POOP`}${n.f.length ? ` · ${n.f.length > 1 ? 'tie: ' : ''}${n.f.join(', ')}` : ''}`;
   }
   function legend() {
     const sw = (c, t) => `<span><i style="background:${c}"></i>${t}</span>`;
@@ -184,6 +185,7 @@
     ro = new ResizeObserver(() => { const z = cv.clientWidth + 'x' + cv.clientHeight; if (z !== st.size) { st.size = z; fitView(); } draw(); }); ro.observe(cv);
   }
 
+  addEventListener('poople-settings', () => { if (cv && cv.isConnected) draw(); });
   window.PoopleGraph = {
     // Called after every re-render of the page; the view options and camera live in `st`, so nothing is lost.
     mount(root, e) {

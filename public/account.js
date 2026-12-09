@@ -11,7 +11,7 @@ window.PA = (() => {
   const box = document.createElement('div'); box.id = 'acct';
   const modal = document.createElement('div'); modal.id = 'acct-modal'; modal.hidden = true;
   const toasts = document.createElement('div'); toasts.id = 'acct-toasts';
-  document.addEventListener('DOMContentLoaded', () => document.body.append(box, modal, toasts));
+  document.addEventListener('DOMContentLoaded', () => { document.body.append(box, modal, toasts); draw(); });
 
   // A friend invite link (/?friend=CODE) is kept until the visitor is signed in.
   { const q = new URLSearchParams(location.search), c = q.get('friend');
@@ -86,6 +86,8 @@ window.PA = (() => {
     me = null;
     if (signedIn) {
       me = await api('GET', 'me');
+      // The account's settings win over this browser's; an account with none yet takes the browser's.
+      if (me.set) PS.load(me.set); else if (Object.keys(PS.all()).length) saveSet();
       pull(me.data);
       const inv = sessionStorage.getItem('poople-friend');
       if (inv && me.name) { sessionStorage.removeItem('poople-friend'); try { fr = await api('POST', 'friends', { invite: inv }); note = 'Friend added'; } catch (e) { err = e.message; } tab = 'friends'; open = true; }
@@ -108,10 +110,31 @@ window.PA = (() => {
   const gname = () => (isGold() ? `<span class="gold" title="Solved every word in Unlimited">${esc(me.name)}</span>` : esc(me.name));
   const scores = () => { const m = mine(); return `<div class="astats">${stat(m.xp, 'Dojo XP / 1000')}${stat(m.unl, 'Unlimited words')}${stat(me.ps || '–', 'Party score')}</div>`; };
   const stats = s => `<div class="astats">${stat(s.games, 'games')}${stat(s.wins, 'wins')}${stat(`${s.solved} / ${s.rounds}`, 'rounds solved')}${stat(s.perfect, 'shortest paths')}${stat(s.firsts, 'first to finish')}</div>`;
+  const SETTINGS = [
+    ['random', 'True random', 'Off: Dojo random order and Unlimited skip words whose lines are like the last few. On: any word can follow any word. New lobbies you create start with the same choice.'],
+    ['filter', 'Language filter', 'Strong swear words are never given as start words, in parties you are in, Unlimited and the Dojo, and show as ****.'],
+    ['kb', 'On-screen keyboard', 'Show a built-in keyboard under the board instead of your device\'s keyboard.'],
+    ['calm', 'Reduced animations', 'Turn off shakes, fades and other motion.'],
+    ['cb', 'Colour-blind tiles', 'Letters already in place are blue instead of brown.'],
+    ['hideStats', 'Hide my stats', 'Friends and other players cannot see your multiplayer stats.'],
+    ['noInvites', 'Turn off lobby invites', 'Friends cannot send you lobby invites.'],
+    ['keepLobby', 'Remember my lobby settings', 'Lobbies you create start with the settings you used last.'],
+  ];
+  let setTimer = 0;
+  const saveSet = () => { clearTimeout(setTimer); setTimer = setTimeout(() => { if (signedIn) api('PUT', 'settings', PS.all()).catch(() => {}); }, 600); };
+  // Favourite endgames: party games (kept on the account) plus Unlimited (kept with Dojo progress).
+  function favs() {
+    const all = {};
+    for (const src of [me && me.fav, PA.fav && PA.fav()]) for (const [w, f] of Object.entries(src || {})) if (Array.isArray(f)) { const a = all[w] || (all[w] = [0, 0]); a[0] += f[0] || 0; a[1] += f[1] || 0; }
+    const top = PICK.topFav(all, 5);
+    return `<h3>Favourite endgames</h3>${top.length ? top.map((f, i) => `<div class="afav"><i>${i + 1}</i><b>${PICK.mask(f.word, PS.get('filter'))}</b><span>used ${f.used} time${f.used === 1 ? '' : 's'} · ${Math.round(100 * f.used / f.offered)}% of ${f.offered} chances</span></div>`).join('') : ''}
+      <p class="ahint">${top.length ? 'Ranked by how often you pick an endgame when you have a choice, not by how often it comes up.' : 'Nothing yet. '}Counts solves in parties and Unlimited where more than one endgame was on a shortest line, or where you left the shortest line.</p>`;
+  }
+  addEventListener('poople-settings', () => draw());
   function draw() {
-    if (!cfg || !cfg.accounts || !ready) { box.innerHTML = ''; return; }
-    box.innerHTML = !signedIn ? '<button class="btn" data-a="signin">Sign in</button>'
-      : `<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`;
+    if (!cfg || !cfg.accounts || !ready) { box.innerHTML = PS.button(); return; }
+    box.innerHTML = PS.button() + (!signedIn ? '<button class="btn" data-a="signin">Sign in</button>'
+      : `<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`);
     modal.hidden = !open || !signedIn || !me;
     if (modal.hidden) return;
     const msg = `<div class="error">${esc(err)}</div>${note ? `<div class="anote">${esc(note)}</div>` : ''}`;
@@ -128,8 +151,10 @@ window.PA = (() => {
         <button class="btn" data-a="copyinvite">Copy my friend invite link</button>${msg}
         ${f.requests.length ? `<h3>Requests</h3>${f.requests.map(r => `<div class="afriend"><b>${esc(r.name)}</b><span class="arow"><button class="btn primary" data-a="accept" data-uid="${esc(r.uid)}">Accept</button><button class="btn" data-a="unfriend" data-uid="${esc(r.uid)}">Decline</button></span></div>`).join('')}` : ''}
         <h3>Your friends (${f.friends.length})</h3>
-        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b${x.gold ? ' class="gold"' : ''}>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span><div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div></div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
-    } else body = `<h2>${gname()}</h2>${scores()}${stats(me.stats)}
+        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b${x.gold ? ' class="gold"' : ''}>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span>${x.stats ? `<div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div>` : ''}</div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
+    } else if (tab === 'settings') body = `<h2>Settings</h2>${SETTINGS.map(([k, t, d]) => `<label class="aset"><div><b>${t}</b><span>${d}</span></div><input type="checkbox" data-set="${k}" ${PS.get(k) ? 'checked' : ''}></label>`).join('')}
+      <p class="ahint">Saved to your account and used on every device you sign in on.</p>`;
+    else body = `<h2>${gname()}</h2>${scores()}${stats(me.stats)}${favs()}
       <a class="ahint" href="/leaderboards">See the leaderboards</a>
       <p class="ahint">Stats count multiplayer games with at least two players. Your Dojo progress and daily streak are saved to this account.</p>
       ${me.nameNext > Date.now() ? `<p class="ahint">You can change your username again on ${new Date(me.nameNext).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.</p>` : `<div class="arow"><input class="input" id="a-name" maxlength="16" value="${esc(me.name)}"><button class="btn" data-a="setname">Change username</button></div><p class="ahint">You can change your username once every 30 days.</p>`}${msg}
@@ -139,7 +164,7 @@ window.PA = (() => {
     const focus = document.activeElement && modal.contains(document.activeElement) && document.activeElement.id;
     const old = keepVals && shown === (me.name ? tab : 'name') ? [...modal.querySelectorAll('input')].map(i => [i.id, i.value]) : [];
     keepVals = true; shown = me.name ? tab : 'name';
-    modal.innerHTML = `<div class="modal">${me.name ? `<div class="atabs"><button class="${tab === 'profile' ? 'on' : ''}" data-a="tab" data-tab="profile">Profile</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="tab" data-tab="friends">Friends${me.requests ? ` <span class="adot">${me.requests}</span>` : ''}</button><button data-a="close" title="Close">×</button></div>` : ''}${body}</div>`;
+    modal.innerHTML = `<div class="modal">${me.name ? `<div class="atabs"><button class="${tab === 'profile' ? 'on' : ''}" data-a="tab" data-tab="profile">Profile</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="tab" data-tab="friends">Friends${me.requests ? ` <span class="adot">${me.requests}</span>` : ''}</button><button class="${tab === 'settings' ? 'on' : ''}" data-a="tab" data-tab="settings">Settings</button><button data-a="close" title="Close">×</button></div>` : ''}${body}</div>`;
     for (const [id, v] of old) { const el = document.getElementById(id); if (el) el.value = v; }
     if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
   }
@@ -167,6 +192,7 @@ window.PA = (() => {
       case 'copyinvite': return act(async () => { if (!fr) fr = await api('GET', 'friends'); await navigator.clipboard.writeText(location.origin + '/?friend=' + fr.invite); note = 'Link copied. Anyone who opens it and signs in becomes your friend.'; });
     }
   });
+  modal.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.set; if (k) { PS.put(k, e.target.checked); saveSet(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'a-name') modal.querySelector('[data-a=setname]').click(); if (e.key === 'Enter' && e.target.id === 'a-friend') modal.querySelector('[data-a=addfriend]').click(); });
   const started = start();
 

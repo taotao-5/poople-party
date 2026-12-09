@@ -401,6 +401,81 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.ok(!(await lb()).unlimited.some(r => r.name === 'Golden'));
   }
 
+  // semi-random picking, language filter, favourite endgames, account settings
+  {
+    const PICK = require('./public/pick'), D = new Map([['POOP', 0]]), q = ['POOP'];
+    for (let h = 0; h < q.length; h++) for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
+      const y = q[h].slice(0, i) + String.fromCharCode(c) + q[h].slice(i + 1);
+      if (W.has(y) && !D.has(y)) { D.set(y, D.get(q[h]) + 1); q.push(y); }
+    }
+    const K = PICK(D), starts = q.filter(w => D.get(w) >= 2);
+    assert.ok(K.similar('ARMS', 'ARTS'), 'ARMS and ARTS have similar lines');
+    // a shared ending alone is never "similar": two words three steps out share only their last two words
+    const d3 = starts.filter(w => D.get(w) === 3);
+    assert.ok(!K.similar(d3[0], d3[1]));
+    const run = tr => { const rec = [], out = []; let hits = 0; for (let i = 0; i < 3000; i++) { const prev = rec.slice(); const w = K.pick(starts, rec, tr); if (prev.some(r => K.similar(w, r))) hits++; out.push(w); } return hits; };
+    const semi = run(false), tru = run(true);
+    assert.ok(semi <= 3, 'semi-random almost never gives similar lines close together: ' + semi);
+    assert.ok(tru > 20 && tru > semi * 5, 'true random does: ' + tru);
+    const sh = K.shuffle(starts.slice(), false); let near = 0;
+    assert.deepStrictEqual([...sh].sort(), [...starts].sort());
+    for (let i = 1; i < sh.length - 100; i++) if (sh.slice(Math.max(0, i - PICK.RECENT), i).some(r => K.similar(sh[i], r))) near++;
+    assert.ok(near <= 3, 'shuffle keeps similar lines apart: ' + near);
+    // language filter: bad words go, and so does any word whose every shortest line needs one; nothing gets longer
+    for (const w of ['BOOB', 'SHIT', 'COCK', 'NAZI', 'SEXY']) { assert.ok(PICK.BAD.has(w)); assert.ok(!W.has(w) || !K.clean(w)); assert.strictEqual(PICK.mask(w, true), '****'); assert.strictEqual(PICK.mask(w, false), w); }
+    const cleanStarts = starts.filter(K.clean);
+    assert.ok(cleanStarts.length < starts.length && cleanStarts.length > starts.length - 40);
+    for (const w of cleanStarts) { const p = K.cleanPath(w); assert.strictEqual(p.length - 1, D.get(w), w); assert.ok(!p.some(x => PICK.BAD.has(x)), w); }
+    for (const w of starts) if (!K.clean(w) && !PICK.BAD.has(w)) assert.ok(K.closer(w).every(c => !K.clean(c)), w + ' has no clean shortest line');
+    // favourites: no count without a choice; a count when several bigames were open or the line left the shortest ones
+    const one = starts.find(w => D.get(w) >= 3 && K.bigames(w).size === 1), many = starts.find(w => D.get(w) >= 3 && K.bigames(w).size >= 3);
+    const line = (w, via) => { const p = [w]; while (p[p.length - 1] !== 'POOP') { const l = p[p.length - 1]; p.push(K.closer(l).find(c => !via || D.get(c) < 2 || K.bigames(c).has(via))); } return p; };
+    const fav = {};
+    assert.strictEqual(K.countFav(fav, line(one)), false); assert.deepStrictEqual(fav, {});
+    const via = [...K.bigames(many)][1];
+    for (let i = 0; i < 3; i++) assert.strictEqual(K.countFav(fav, line(many, via)), true);
+    assert.deepStrictEqual(fav[via], [3, 3]); assert.strictEqual(Object.keys(fav).length, K.bigames(many).size);
+    const top = PICK.topFav(fav); assert.strictEqual(top.length, 1); assert.deepStrictEqual([top[0].word, top[0].used, top[0].offered], [via, 3, 3]);
+    // an endgame offered 100 times and used 30 ranks below one offered 10 times and used 8
+    assert.strictEqual(PICK.topFav({ BOOS: [30, 100], PROP: [8, 10] })[0].word, 'PROP');
+    // off the shortest line through a bigame that was not an option
+    const other = starts.find(w => D.get(w) === 2 && !K.bigames(one).has(w)), f2 = {};
+    assert.strictEqual(K.countFav(f2, [one, 'XXXX', other, K.closer(other)[0], 'POOP']), true); assert.strictEqual(f2[other][0], 1);
+
+    // lobby: True random is off by default and only the host's setting changes it
+    const h = await client(); h.send({ t: 'create', name: 'H' }); await h.until(s => s.code);
+    const g = await client(); g.send({ t: 'join', name: 'G', code: h.s.code }); await g.until(s => s.code); await h.until(s => s.players.length === 2);
+    assert.strictEqual(h.s.settings.trueRandom, false); assert.strictEqual(h.s.filter, false);
+    h.send({ t: 'settings', settings: { trueRandom: true } }); await h.until(s => s.settings.trueRandom === true);
+    // one player turning the language filter on filters the lobby
+    g.send({ t: 'prefs', filter: true }); await h.until(s => s.filter === true);
+    g.send({ t: 'prefs', filter: false }); await h.until(s => s.filter === false);
+    close([h, g]);
+    // with the filter on, no round starts on a filtered word and the shortest line shown is clean and no longer
+    const f = await client(); f.send({ t: 'create', name: 'Filt', filter: true }); await f.until(s => s.code);
+    assert.strictEqual(f.s.filter, true);
+    f.send({ t: 'settings', settings: { rounds: 12, mode: 'fastest', timeLimit: 5, target: 100 } }); await f.until(s => s.settings.rounds === 12);
+    f.send({ t: 'start' });
+    for (let r = 1; r <= 12; r++) {
+      await f.until(s => s.state === 'playing' && s.round === r);
+      assert.ok(K.clean(f.s.startWord), f.s.startWord);
+      await play(f); await f.until(s => s.state !== 'playing' && s.round === r);
+      assert.strictEqual(f.s.shortest.length - 1, D.get(f.s.startWord)); assert.ok(!f.s.shortest.some(x => PICK.BAD.has(x)));
+    }
+    close([f]);
+
+    // account settings: saved, returned, unknown keys dropped; hidden stats and invites
+    const api = async (who, method, path, body) => { const r = await fetch(`http://localhost:${PORT}/api/${path}`, { method, headers: who ? { Authorization: 'Bearer test:' + who } : {}, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, ...(await r.json()) }; };
+    await api('set1', 'POST', 'username', { username: 'Setone' }); await api('set2', 'POST', 'username', { username: 'Settwo' });
+    assert.strictEqual((await api('set1', 'GET', 'me')).set, null);
+    assert.deepStrictEqual((await api('set1', 'PUT', 'settings', { random: true, filter: true, hideStats: true, noInvites: true, junk: true, kb: 'yes' })).set, { random: true, filter: true, hideStats: true, noInvites: true });
+    assert.deepStrictEqual((await api('set1', 'GET', 'me')).set, { random: true, filter: true, hideStats: true, noInvites: true });
+    assert.strictEqual((await api('set2', 'GET', 'profile/setone')).stats, null);
+    assert.ok((await api('set1', 'GET', 'me')).stats, 'your own stats stay visible');
+    assert.ok((await api('set1', 'GET', 'profile/settwo')).stats);
+    await api('set1', 'DELETE', 'me'); await api('set2', 'DELETE', 'me');
+  }
+
   console.log('ALL TESTS PASSED');
   srv.kill(); process.exit(0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });

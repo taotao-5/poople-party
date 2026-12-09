@@ -30,6 +30,9 @@ const NEXT = new Map();
   }
 })();
 const START_WORDS = [...DIST.keys()].filter(w => DIST.get(w) >= 2);
+// Start-word picking: semi-random (similar lines kept apart) and the language filter.
+const PICK = require('./public/pick'), K = PICK(DIST);
+const CLEAN_STARTS = START_WORDS.filter(K.clean);
 
 function shortestPath(word) {
   const p = [word];
@@ -42,7 +45,7 @@ function oneLetterApart(a, b) {
   return d === 1;
 }
 
-const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, public: false, name: '' };
+const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, public: false, name: '', trueRandom: false };
 const MODES = ['fastest', 'ranked', 'shortest', 'golf', 'fts'];
 const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
 
@@ -62,7 +65,7 @@ const ACC = require('./accounts')({
 function recordGame(l, noWin) {
   const ps = active(l);
   if (ps.length < 2 && !noWin) return;
-  for (const p of ps) if (p.uid) ACC.addStats(p.uid, { games: 1, wins: !noWin && l.winners.includes(p.id) ? 1 : 0, rounds: p.stats.played, solved: p.stats.solved, perfect: p.stats.perfect, firsts: p.stats.firsts, words: p.stats.words, pover: p.stats.pover, ms: p.stats.time }).catch(e => console.error('stats', e.message));
+  for (const p of ps) if (p.uid) ACC.addStats(p.uid, { games: 1, wins: !noWin && l.winners.includes(p.id) ? 1 : 0, rounds: p.stats.played, solved: p.stats.solved, perfect: p.stats.perfect, firsts: p.stats.firsts, words: p.stats.words, pover: p.stats.pover, ms: p.stats.time, paths: p.stats.paths }).catch(e => console.error('stats', e.message));
 }
 let nextId = 1;
 
@@ -83,7 +86,7 @@ function cleanName(name, lobby, acct) {
   }
   return n;
 }
-const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, over: 0, pover: 0, time: 0, best: null });
+const newStats = () => ({ played: 0, solved: 0, perfect: 0, firsts: 0, words: 0, over: 0, pover: 0, time: 0, best: null, paths: [] });
 const cleanBid = b => (typeof b === 'string' && /^[a-z0-9]{8,32}$/.test(b) ? b : null);
 // Public lobbies shown in the browser on the Play page.
 function publicLobbies() {
@@ -97,7 +100,7 @@ function publicLobbies() {
   return out.sort((a, b) => (a.players >= a.limit) - (b.players >= b.limit) || b.players - a.players).slice(0, 100);
 }
 function newPlayer(ws, name, lobby) {
-  return { bid: cleanBid(ws.bid), uid: ws.uid || null, uname: ws.uid ? ws.uname : null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby, !!ws.uid), ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
+  return { bid: cleanBid(ws.bid), uid: ws.uid || null, uname: ws.uid ? ws.uname : null, id: 'p' + nextId++, ws, token: crypto.randomBytes(12).toString('hex'), offline: false, dropTimer: null, seq: 0, name: cleanName(name, lobby, !!ws.uid), filter: !!ws.filter, ready: false, score: 0, waiting: false, status: 'idle', path: [], finishedAt: 0, roundPoints: null, stats: newStats() };
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 const active = l => l.players.filter(p => !p.waiting);
@@ -108,7 +111,7 @@ function view(l, me) {
   const spectating = l.state === 'playing' && (me.waiting || me.status === 'finished' || me.status === 'gaveup');
   const hideCounts = l.settings.mode === 'shortest' && !reveal && !spectating;
   return {
-    t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings,
+    t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings, filter: l.players.some(p => p.filter),
     seq: me.seq, round: l.round, startWord: l.state === 'playing' || reveal ? l.startWord : null,
     endsAt: l.endsAt, first: l.first, gameOver: l.gameOver, walkover: !!l.walkover, winners: l.winners,
     shortest: reveal ? l.shortest : null,
@@ -139,7 +142,9 @@ function startRound(l) {
   l.round++;
   l.state = 'countdown';
   l.first = null; l.shortest = null; l.finishSeq = 0;
-  l.startWord = START_WORDS[Math.floor(Math.random() * START_WORDS.length)];
+  // One player with the language filter on is enough to keep filtered words out of the round.
+  l.filtered = l.players.some(p => p.filter);
+  l.startWord = K.pick(l.filtered ? CLEAN_STARTS : START_WORDS, l.recent, l.settings.trueRandom);
   for (const p of l.players) {
     if (p.waiting) { p.waiting = false; if (isGolf(l)) p.score = Math.max(0, ...l.players.filter(q => q !== p && !q.waiting).map(q => q.score)); }
     p.status = 'playing'; p.path = [l.startWord]; p.finishedAt = 0; p.roundPoints = null;
@@ -200,7 +205,7 @@ function endRound(l) {
     if (p.finishedAt === 1) st.firsts++;
     if (st.best == null || p.finishMs < st.best) st.best = p.finishMs;
   }
-  l.shortest = shortestPath(l.startWord);
+  l.shortest = l.filtered ? K.cleanPath(l.startWord) : shortestPath(l.startWord);
   l.state = 'roundEnd';
   l.gameOver = false; l.winners = [];
   if (ps.length) {
@@ -273,8 +278,8 @@ const handlers = {
     if (ws.lobby) return;
     const bad = m.name !== ws.uname && nameProblem(m.name);
     if (bad) return send(ws, { t: 'error', msg: bad });
-    ws.bid = m.bid;
-    const l = { autoTarget: true, banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
+    ws.bid = m.bid; ws.filter = m.filter === true;
+    const l = { autoTarget: true, banned: new Set(), code: makeCode(), players: [], settings: { ...DEFAULT_SETTINGS }, recent: [], state: 'lobby', round: 0, chat: [], timer: null, endsAt: null, first: null, gameOver: false, winners: [], shortest: null, startWord: null };
     const p = newPlayer(ws, m.name, l);
     l.players.push(p); l.hostId = p.id;
     lobbies.set(l.code, l);
@@ -285,7 +290,7 @@ const handlers = {
     if (ws.lobby) return;
     const l = lobbies.get(String(m.code || '').toUpperCase().trim());
     if (!l) return send(ws, { t: 'error', msg: 'Lobby not found' });
-    ws.bid = m.bid;
+    ws.bid = m.bid; ws.filter = m.filter === true;
     if (l.banned.has(cleanBid(m.bid)) || (ws.uid && l.banned.has('u:' + ws.uid))) return send(ws, { t: 'error', msg: 'The host removed you from this lobby' });
     if (l.players.length >= l.settings.playerLimit) return send(ws, { t: 'error', msg: 'Lobby is full' });
     if (ws.uid && l.players.some(q => q.uid === ws.uid)) return send(ws, { t: 'error', msg: 'Your account is already in this lobby' });
@@ -320,6 +325,8 @@ const handlers = {
     chat(ws.lobby, { id: ws.player.id, name: ws.player.name, text });
   },
   leave(ws) { removePlayer(ws.lobby, ws.player); send(ws, { t: 'left' }); },
+  // A player's own preferences that change the game for the lobby (language filter).
+  prefs(ws, m) { const p = ws.player, f = m.filter === true; if (p.filter !== f) { p.filter = f; broadcast(ws.lobby); } },
   ready(ws) { const l = ws.lobby; if (l.state !== 'lobby') return; ws.player.ready = !ws.player.ready; broadcast(l); },
   settings(ws, m) {
     const l = ws.lobby;
@@ -337,6 +344,7 @@ const handlers = {
       undo: !!s.undo,
       public: s.public === undefined ? cur.public : !!s.public,
       name: s.name === undefined ? cur.name : String(s.name).replace(/\s+/g, ' ').trim().slice(0, 24),
+      trueRandom: s.trueRandom === undefined ? cur.trueRandom : !!s.trueRandom,
     };
     broadcast(l);
   },
@@ -347,7 +355,8 @@ const handlers = {
     p.invited = p.invited || new Map();
     if (now - (p.invited.get(to) || 0) < 15000) return send(ws, { t: 'invited', uid: to, msg: 'Already invited. Try again in a few seconds.' });
     if (l.players.some(q => q.uid === to)) return send(ws, { t: 'invited', uid: to, msg: 'They are already in this lobby' });
-    ACC.areFriends(p.uid, to).then(ok => {
+    ACC.canInvite(p.uid, to).then(ok => {
+      if (ok === 'off') return send(ws, { t: 'invited', uid: to, msg: 'They have turned off lobby invites' });
       const socks = ok && presence.get(to);
       if (!socks || ws.lobby !== l) return send(ws, { t: 'invited', uid: to, msg: 'They are not online right now' });
       p.invited.set(to, now);
@@ -385,6 +394,7 @@ const handlers = {
     if (!WORDS.has(w)) return send(ws, { t: 'reject', msg: 'Not in word list' });
     p.path.push(w);
     if (w === TARGET) {
+      p.stats.paths.push([...p.path]);
       p.status = 'finished'; p.finishedAt = ++l.finishSeq; p.finishMs = Date.now() - l.roundStart;
       if (l.settings.mode === 'fts' && !l.first) {
         l.first = { id: p.id, name: p.name, len: p.path.length - 1 };
@@ -406,7 +416,7 @@ const handlers = {
     if (!p.uid || !ACC.isOwner(p.uid)) return;
     if (l.state !== 'playing' || p.status !== 'playing') return send(ws, { t: 'hint', ok: true });
     const last = p.path[p.path.length - 1];
-    if (DIST.has(last)) send(ws, { t: 'hint', ok: true, from: last, path: shortestPath(last) });
+    if (DIST.has(last)) send(ws, { t: 'hint', ok: true, from: last, path: l.filtered && K.clean(last) ? K.cleanPath(last) : shortestPath(last) });
   },
   giveup(ws) {
     const l = ws.lobby, p = ws.player;

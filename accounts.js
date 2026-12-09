@@ -9,6 +9,8 @@ const STAT_KEYS = ['games', 'wins', 'rounds', 'solved', 'perfect', 'firsts', 'wo
 // Leaderboards: board name -> the account field it ranks by.
 const BOARDS = { dojo: 'xp', unlimited: 'unl', party: 'ps' }, BOARD_SIZE = 100;
 const MAX_FRIENDS = 50, MAX_DATA = 400000;
+// Account settings: on/off switches chosen in the Settings tab. They follow the account to every device.
+const SETTING_KEYS = ['random', 'filter', 'kb', 'calm', 'cb', 'hideStats', 'noInvites', 'keepLobby'];
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const DAY = 864e5;
 
@@ -82,6 +84,7 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
   const enabled = !!store;
   // Leaderboards live in server memory: read once at start (at most BOARD_SIZE accounts per board), then kept
   // current from every account record the server reads or writes, so viewing them costs no database reads.
+  const K = require('./public/pick')(DIST);
   const XP = SCORE.xpTable(require('./public/dojo.json'), DIST), UNL_N = starts.length;
   const boards = Object.fromEntries(Object.keys(BOARDS).map(b => [b, new Map()])), golds = new Set();
   const seen = (uid, u) => {
@@ -122,6 +125,8 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
   }
   const nameOf = async uid => { const u = uid && enabled ? await store.get('users', uid) : null; return u && u.name; };
   const pub = (uid, u) => ({ uid, name: u.name, stats: u.stats, created: u.created, xp: u.xp || 0, unl: u.unl || 0, ps: u.ps || 0, gold: !!u.gold });
+  // What other players see: multiplayer stats are left out when the owner hides them.
+  const seenBy = (uid, u) => (u.set && u.set.hideStats ? { ...pub(uid, u), stats: null } : pub(uid, u));
 
   async function setName(uid, raw) {
     const name = String(raw || '').trim();
@@ -151,6 +156,8 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
       const u = await t.get('users', uid);
       if (!u) return;
       for (const k of STAT_KEYS) u.stats[k] = (u.stats[k] || 0) + (delta[k] || 0);
+      // Favourite endgames from this game's solved rounds.
+      if (delta.paths && delta.paths.length) { u.fav = u.fav || {}; for (const p of delta.paths) K.countFav(u.fav, p); }
       u.ps = SCORE.party(u.stats);
       t.set('users', uid, u);
     });
@@ -192,7 +199,7 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
   }
   async function friends(uid) {
     const me = await account(uid);
-    const load = ids => Promise.all(ids.map(async id => { const u = await store.get('users', id); return u && u.name ? { ...pub(id, u), lobby: lobbyOf(id), online: online(id) } : null; }));
+    const load = ids => Promise.all(ids.map(async id => { const u = await store.get('users', id); return u && u.name ? { ...seenBy(id, u), lobby: lobbyOf(id), online: online(id) } : null; }));
     return { friends: (await load(me.friends)).filter(Boolean), requests: (await load(me.reqIn)).filter(Boolean).map(({ uid, name }) => ({ uid, name })), invite: me.invite };
   }
   async function remove(uid) {
@@ -228,14 +235,14 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
       if (m === 'GET' && url.startsWith('/api/profile/')) {
         const o = await store.get('names', decodeURIComponent(url.slice(13)).toLowerCase());
         const u = o && !o.until && await store.get('users', o.uid);
-        return u ? out(200, pub(o.uid, u)) : out(404, { error: 'No player has that username' });
+        return u ? out(200, seenBy(o.uid, u)) : out(404, { error: 'No player has that username' });
       }
       const uid = await uidOf((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!uid) return out(401, { error: 'Sign in again' });
       const body = m === 'GET' ? {} : await readBody(req);
       if (url === '/api/me' && m === 'GET') {
         const u = await account(uid), d = await store.get('userdata', uid);
-        return out(200, { ...pub(uid, u), requests: u.reqIn.length, data: d || null, owner: owners.has(uid) || undefined, nameNext: u.nameAt && u.nameAt + CHANGE_MS > Date.now() ? u.nameAt + CHANGE_MS : 0 });
+        return out(200, { ...pub(uid, u), set: u.set || null, fav: u.fav || null, requests: u.reqIn.length, data: d || null, owner: owners.has(uid) || undefined, nameNext: u.nameAt && u.nameAt + CHANGE_MS > Date.now() ? u.nameAt + CHANGE_MS : 0 });
       }
       if (url === '/api/me' && m === 'DELETE') { await remove(uid); return out(200, { ok: true }); }
       if (url === '/api/username' && m === 'POST') { const u = await setName(uid, body.username); return out(200, { ...pub(uid, u), nameNext: u.nameAt ? u.nameAt + CHANGE_MS : 0 }); }
@@ -253,6 +260,12 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
         });
         return out(200, { ts });
       }
+      if (url === '/api/settings' && m === 'PUT') {
+        const set = Object.fromEntries(SETTING_KEYS.filter(k => body[k] === true).map(k => [k, true]));
+        await account(uid);
+        await store.txn(async t => { const u = await t.get('users', uid); u.set = set; t.set('users', uid, u); });
+        return out(200, { set });
+      }
       if (url === '/api/friends' && m === 'GET') return out(200, await friends(uid));
       if (url === '/api/friends' && m === 'POST') { await friendAction(uid, body); return out(200, await friends(uid)); }
       out(404, { error: 'Not found' });
@@ -261,5 +274,7 @@ module.exports = function ({ lobbyOf, online, DIST, starts }) {
   }
 
   const areFriends = async (a, b) => { const u = enabled && typeof b === 'string' ? await store.get('users', a) : null; return !!u && u.friends.includes(b); };
-  return { enabled, uidOf, nameOf, addStats, areFriends, isOwner: uid => owners.has(uid), isGold: uid => golds.has(uid), http };
+  // true when a and b are friends, 'off' when b has turned lobby invites off.
+  const canInvite = async (a, b) => { if (!(await areFriends(a, b))) return false; const u = await store.get('users', b); return u && u.set && u.set.noInvites ? 'off' : true; };
+  return { enabled, uidOf, nameOf, addStats, areFriends, canInvite, isOwner: uid => owners.has(uid), isGold: uid => golds.has(uid), http };
 };

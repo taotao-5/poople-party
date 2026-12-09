@@ -10,7 +10,8 @@ const HEAD = `<meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">`;
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>`;
 const PRIVACY_DATE = 'December 8, 2026';
 const NAV = '<nav class="pnav"><a href="/">Home</a><a href="/play">Play with friends</a><a href="/daily">Daily Poople</a><a href="/dojo">Poople Dojo</a><a href="/solve">Solver</a><a href="/how-to-play">How to play</a><a href="/privacy">Privacy</a></nav>';
 const LOOKUP = `<form class="row plook" onsubmit="var w=this.w.value.trim().toLowerCase();if(/^[a-z]{4}$/.test(w))location.href='/solve/'+w;return false"><input class="input sword" name="w" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" aria-label="Four-letter word"><button class="btn primary">Solve</button></form>`;
@@ -114,12 +115,13 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
       body: `<h1>Privacy policy</h1><p>Last updated ${PRIVACY_DATE}. Poople Party is a free word game run by one person. It has no ads, no analytics and no tracking cookies.</p>
 <h2>Playing without an account</h2><p>You can use every part of the site without signing in. As a guest:</p><ul>
 <li>The username you type, your browser's random player ID, your moves and your chat messages are held in the server's memory while your lobby is open. They are not written to a database and are gone when the lobby closes or the server restarts.</li>
-<li>Your username, Dojo progress, daily result and streak are saved in your own browser's storage. They are not sent to us. Clearing your browser's site data removes them.</li>
+<li>Your username, Dojo progress, daily result and streak, light or dark mode and settings are saved in your own browser's storage. They are not sent to us. Clearing your browser's site data removes them.</li>
 <li>Lobby names, usernames and chat are visible to other players. Public lobby names and host usernames are visible to anyone on the Play page. Do not put personal details in them.</li></ul>
 <h2>If you sign in with Google</h2><p>Signing in is optional. If you do, we store:</p><ul>
 <li><b>From Google:</b> your Google account's name, email address, profile picture address and a user ID. These are held by the sign-in service (Firebase Authentication). They are never shown to other players.</li>
 <li><b>Your Poople username</b>, which other players see, and for up to 60 days after you change it, your previous username, so nobody else can take it.</li>
 <li><b>Your saved progress:</b> Dojo progress, Unlimited progress, daily results and streak.</li>
+<li><b>Your settings and favourite endgames:</b> the on/off choices in your account's Settings tab, and how often you chose each endgame in parties and Unlimited.</li>
 <li><b>Multiplayer statistics:</b> games, wins, rounds played and solved, shortest paths, first finishes, words played and solving time.</li>
 <li><b>Leaderboard scores:</b> your Dojo XP, Unlimited word count and Party score. The <a href="/leaderboards">leaderboards</a> are public: anyone can see your username next to these scores, and a golden username shows you have solved every Unlimited word.</li>
 <li><b>Friends:</b> your friends list, pending friend requests and your friend invite code.</li></ul>

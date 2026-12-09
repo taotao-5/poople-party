@@ -83,6 +83,7 @@
   const usort = () => USORT || (USORT = [...STARTS].sort());
   const unl = () => SCORE.unlimited(dojo.unl, STARTS.length);
   const xpLine = () => (XPT() ? `<div class="xpline"><span><b>${myXp()}</b> / ${SCORE.XP_MAX} Dojo XP</span><span class="pbar"><i class="g" style="width:${myXp() / SCORE.XP_MAX * 100}%"></i></span></div>` : '');
+  PA.fav = () => dojo.fav || null;
   PA.scores = () => (STARTS.length ? { xp: myXp(), unl: unl().total, gold: unl().cycles > 0, n: STARTS.length } : null);
   const saveDojo = () => { try { localStorage.setItem('poople-dojo', JSON.stringify(dojo)); PA.changed(); } catch {} };
   const LONG = 8, OPEN = 4, GRADE = { g: 'Complete', y: 'Practicing', r: 'Missed' };
@@ -107,8 +108,14 @@
       }
     }
     STARTS = q.filter(w => DIST.get(w) >= 2);
+    KP = PICK(DIST);
   }
-  const pathFrom = w => { const r = [w]; while (r[r.length - 1] !== TARGET) r.push(NEXT.get(r[r.length - 1])); return r; };
+  // Start-word picking and the language filter (pick.js). FILTER() is this player's language filter setting.
+  let KP = null;
+  const urecent = [];
+  const FILTER = () => PS.get('filter'), okWord = w => !FILTER() || KP.clean(w);
+  const hiddenNote = (n, what) => (n ? `<div class="fnote">Language filter: ${n} word${n === 1 ? ' is' : 's are'} hidden${what || ''}.</div>` : '');
+  const pathFrom = w => { if (FILTER() && KP && KP.clean(w)) return KP.cleanPath(w); const r = [w]; while (r[r.length - 1] !== TARGET) r.push(NEXT.get(r[r.length - 1])); return r; };
   function closer(w) {
     const r = [];
     for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) {
@@ -178,8 +185,8 @@
       ${done ? '' : `<div class="actions"><button class="btn" id="d-undo" ${n ? '' : 'disabled'}>${ICON.undo} Undo</button></div>`}
       <div class="board" id="board">${path.map(w => tiles(w)).join('')}${done ? '' : tiles(typed, { input: true, shake })}</div>
       <div class="msg">${esc(msg)}</div>
-      ${hintOn && !done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
-      ${done ? `<div class="done">Solved in ${n} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(D.start).join(' → ')}`}</div>
+      ${hintOn && !done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).map(mk).join(' → ')}</div>` : ''}
+      ${done ? `<div class="done">Solved in ${n} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(D.start).map(mk).join(' → ')}`}</div>
         <div class="sub">A new word arrives at midnight US Central.</div>
         <button class="btn primary" id="d-share" style="margin-top:14px">${D.copied ? 'Copied!' : 'Share result'}</button>
         <a class="btn" href="/solve/${D.start.toLowerCase()}" style="margin-top:8px">See every shortest line</a>
@@ -188,7 +195,7 @@
     </div></div>`;
   }
   function dclick(b) {
-    if (b.id === 'board') { kb.style.pointerEvents = 'auto'; kb.focus(); return; }
+    if (b.id === 'board') { if (!PS.get('kb')) { kb.style.pointerEvents = 'auto'; kb.focus(); } return; }
     if (b.id === 'd-undo' && !dstore.done && dstore.path.length > 1) { dstore.path.pop(); typed = ''; saveDaily(); render(); }
     if (b.id === 'd-share') {
       const text = dshare(), ok = () => { D.copied = true; render(); setTimeout(() => { if (D) { D.copied = false; render(); } }, 1500); };
@@ -214,7 +221,8 @@
     } else if (k === 'Backspace') { typed = typed.slice(0, -1); render(); }
     else if (/^[a-zA-Z]$/.test(k) && typed.length < 4) { typed += k.toUpperCase(); render(); }
   }
-  const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words);
+  const wordsOf = n => (n.long && dojo.hideLong ? n.words.filter(w => DIST.get(w) < LONG) : n.words).filter(okWord);
+  const hiddenIn = n => (FILTER() ? n.words.filter(w => !KP.clean(w)).length : 0);
   function tally(n) {
     const st = dojo.st[sk(n)] || {}, c = { g: 0, y: 0, r: 0 };
     for (const w of wordsOf(n)) if (st[w]) c[st[w]]++;
@@ -225,13 +233,13 @@
   const crumbs = () => P.nav.map(n => esc(n.label)).join(' › ');
 
   function startRun(n, kind, fresh) {
-    const rnd = !!dojo.rnd[n.id], hl = !!(n.long && dojo.hideLong);
+    const rnd = !!dojo.rnd[n.id], hl = !!(n.long && dojo.hideLong), sig = n.sig + (FILTER() ? 'f' : '');
     let run = kind === 'all' ? dojo.run[n.id] : null;
-    if (fresh || !run || run.rnd !== rnd || run.hl !== hl || run.sig !== n.sig || run.i >= run.q.length) {
+    if (fresh || !run || run.rnd !== rnd || run.hl !== hl || run.sig !== sig || run.i >= run.q.length) {
       const st = dojo.st[sk(n)] || {};
       const q = wordsOf(n).filter(w => kind === 'all' || st[w] === kind);
-      if (rnd) for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
-      run = { kind, rnd, hl, sig: n.sig, q, i: 0, c: { g: 0, y: 0, r: 0 } };
+      if (rnd) KP.shuffle(q, PS.get('random'));
+      run = { kind, rnd, hl, sig, q, i: 0, c: { g: 0, y: 0, r: 0 } };
       if (kind === 'all') dojo.run[n.id] = run;
       saveDojo();
     }
@@ -245,9 +253,11 @@
     if (P.set) start = P.run.q[P.run.i];
     else {
       const u = unl(), all = usort(), cur = P.g && P.g.start;
-      let pool = all.filter((w, i) => u.done[i] === '0' && w !== cur);
-      if (!pool.length) pool = all.filter((w, i) => u.done[i] === '0');
-      start = pool[Math.floor(Math.random() * pool.length)];
+      let pool = all.filter((w, i) => u.done[i] === '0' && w !== cur && okWord(w));
+      if (!pool.length) pool = all.filter((w, i) => u.done[i] === '0' && okWord(w));
+      // Only filtered words are left: nothing more to give until the filter is turned off.
+      if (!pool.length) { P.view = 'play'; P.g = { start: TARGET, path: [TARGET], done: true, empty: true, hints: 0, byHint: [] }; return; }
+      start = KP.pick(pool, urecent, PS.get('random'));
     }
     P.view = 'play';
     P.g = { start, path: [start], done: false, hints: 0, byHint: [], skipped: false, grade: null };
@@ -256,6 +266,8 @@
     const g = P.g; g.done = true; g.skipped = !!skipped; typed = ''; msg = '';
     if (!P.set) {
       P.solved++;
+      // Favourite endgames: counted only when the solve had a real choice of bigame.
+      if (!skipped && !g.hints) { dojo.fav = dojo.fav || {}; KP.countFav(dojo.fav, g.path); }
       // Only a solve with no Hint counts; anything else leaves the word in the pool.
       if (!skipped && !g.hints) {
         const u = unl(), i = usort().indexOf(g.start);
@@ -339,10 +351,11 @@
   const cstart = fresh => startRun({ id: 'custom', label: 'Custom practice', custom: true, words: cpool(), sig: csig(), noUndo: !C.undo }, 'all', fresh);
   function psetPage(n) {
     const ws = wordsOf(n), k = tally(n), seen = k.g + k.y + k.r, run = dojo.run[n.id];
-    const mid = run && run.i > 0 && run.i < run.q.length && run.rnd === !!dojo.rnd[n.id] && run.hl === !!(n.long && dojo.hideLong);
+    const mid = run && run.i > 0 && run.i < run.q.length && run.rnd === !!dojo.rnd[n.id] && run.hl === !!(n.long && dojo.hideLong) && run.sig === n.sig + (FILTER() ? 'f' : '');
     return `<div class="center"><div class="title sm">${crumbs()}</div>
       <div class="subtitle">${ws.length} word${ws.length === 1 ? '' : 's'}${n.opening ? ` · get within ${OPEN} steps of POOP, then the rest of the line is shown` : ''}</div>
       <div class="card">
+        ${hiddenNote(hiddenIn(n), ' from this set')}
         ${bar(k, ws.length)}
         <div class="legend"><span><i class="dot g"></i>Complete ${k.g}</span><span><i class="dot y"></i>Practicing ${k.y}</span><span><i class="dot r"></i>Missed ${k.r}</span><span><i class="dot"></i>New ${ws.length - seen}</span></div>
         <label class="field">Random order<input type="checkbox" id="p-rnd" ${dojo.rnd[n.id] ? 'checked' : ''}></label>
@@ -359,25 +372,27 @@
     const g = P.g, s = P.set, last = g.path[g.path.length - 1], n = g.path.length - 1, best = DIST.get(g.start);
     const was = s && (dojo.st[sk(s)] || {})[g.start];
     let res = '';
-    const u = s ? null : unl(), N = STARTS.length;
-    if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).join(' → ')}`}`
+    const u = s ? null : unl(), N = STARTS.length, hid = s || !FILTER() ? 0 : STARTS.filter(w => !KP.clean(w)).length;
+    if (g.empty) return `<div class="game"><div class="main"><div class="heading">Unlimited</div>${hiddenNote(hid, '. They are the only words left, so turn the filter off in Settings to finish')}<button class="btn leave-btn" id="p-exit" style="margin-top:22px">${P.lobby ? '‹ Back to lobby' : P.home ? '‹ Home' : '‹ Back to dojo'}</button></div></div>`;
+    if (g.done && !s) res = `Solved in ${n}${g.hints ? ` with ${g.hints} hint${g.hints === 1 ? '' : 's'}` : ''} · ${n === best ? 'that is the shortest path!' : `shortest is ${best}: ${pathFrom(g.start).map(mk).join(' → ')}`}`
       + (g.gold ? `<div class="goldmsg">Every word solved! ${PA.name() ? 'Your username is now golden.' : 'Sign in to get a golden username.'}</div>` : g.counted ? '' : '<div class="sub">Hint used, so this word will come back.</div>');
     else if (g.done) {
-      const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).join(' → ')}`
-        : g.own != null ? (g.own === best - OPEN ? `out of the opening in ${g.own}, the fewest possible` : `out of the opening in ${g.own}, fewest is ${best - OPEN}: ${pathFrom(g.start).slice(0, best - OPEN + 1).join(' → ')}`)
-        : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathFrom(g.start).join(' → ')}`;
+      const why = g.skipped ? `skipped · shortest is ${best}: ${pathFrom(g.start).map(mk).join(' → ')}`
+        : g.own != null ? (g.own === best - OPEN ? `out of the opening in ${g.own}, the fewest possible` : `out of the opening in ${g.own}, fewest is ${best - OPEN}: ${pathFrom(g.start).slice(0, best - OPEN + 1).map(mk).join(' → ')}`)
+        : n === best ? `shortest path (${n})` : `took ${n}, shortest is ${best}: ${pathFrom(g.start).map(mk).join(' → ')}`;
       res = `<i class="dot ${g.grade}"></i>${GRADE[g.grade]} · ${why}${!g.skipped && g.hints ? ' · Hint used' : ''}`;
     }
     return `<div class="game"><div class="main">
-      <div class="heading">${g.start} → POOP</div>
+      <div class="heading">${mk(g.start)} → POOP</div>
       <div class="sub">${s ? `${g.done || !was ? '' : `<i class="dot ${was}"></i>`}${esc(s.label)} · ${g.done ? P.run.i : P.run.i + 1} / ${P.run.q.length}${P.run.kind === 'all' ? '' : ' · review'}` : `Unlimited · ${N - u.left} / ${N} words${u.cycles ? ` · completed ${u.cycles}×` : ''}`}</div>
+      ${hiddenNote(hid, ' and will not be given')}
       <div class="actions three">
         <button class="btn" id="p-undo" ${!g.done && n && !(s && s.noUndo) ? '' : 'disabled'}>${ICON.undo} Undo</button>
         <button class="btn" id="p-hint" ${g.done ? 'disabled' : ''}>${ICON.bulb} Hint</button>
         <button class="btn" id="p-skip" ${g.done ? 'disabled' : ''}>${ICON.skip} Skip</button></div>
       <div class="board" id="board">${g.path.map(w => tiles(w)).join('')}${g.done ? '' : tiles(typed, { input: true, shake })}</div>
       <div class="msg">${esc(msg)}</div>
-      ${hintOn && !g.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).join(' → ')}</div>` : ''}
+      ${hintOn && !g.done ? `<div class="hintpath">${DIST.get(last)} to go: ${pathFrom(last).slice(1).map(mk).join(' → ')}</div>` : ''}
       ${g.done ? `<div class="done">${res}</div><button class="btn primary" id="p-next" style="margin-top:14px">Next word (Enter)</button>` : ''}
       <button class="btn leave-btn" id="p-exit" style="margin-top:22px">${s ? '‹ Back to set' : P.lobby ? '‹ Back to lobby' : P.home ? '‹ Home' : '‹ Back to dojo'}</button>
     </div></div>`;
@@ -462,7 +477,7 @@
       case 'p-skip': if (!P.g.done) { if (P.set) finish(true); else newWord(); } break;
       case 'p-undo': { const g = P.g; if (!g.done && g.path.length > 1 && !(P.set && P.set.noUndo)) { g.path.pop(); typed = ''; if (g.byHint[g.byHint.length - 1] === g.path.length) { g.byHint.pop(); g.hints--; } } break; }
       case 'p-hint': { const g = P.g; if (!g.done) { g.hints++; g.byHint.push(g.path.length); return pmove(NEXT.get(g.path[g.path.length - 1])); } break; }
-      case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
+      case 'board': if (!PS.get('kb')) { kb.style.pointerEvents = 'auto'; kb.focus(); } return;
       default: return;
     }
     render();
@@ -552,6 +567,7 @@
         const key = [m.state, m.round, mine.status].join();
         if (key !== lastKey) { typed = ''; msg = ''; spec = false; lastKey = key; }
         if (m.state !== 'lobby') settingsOpen = false;
+        if (created && m.hostId === m.you) setTimeout(firstSettings);
         mine.sp = mine.path;
         if (opt && m.state === 'playing' && mine.status === 'playing' && m.seq < sentSeq) { mine.path = opt; mine.count = opt.length - 1; }
         else { opt = null; sentSeq = Math.max(sentSeq, m.seq || 0); }
@@ -594,13 +610,15 @@
 
   function tiles(word, opts = {}) {
     let h = '';
+    const hide = !opts.input && FILTER() && PICK.BAD.has(word);
     for (let i = 0; i < 4; i++) {
-      const c = word[i] || '';
+      const c = hide ? '*' : word[i] || '';
       const cls = opts.input ? (i === word.length ? 'cursor' : '') : (c === TARGET[i] ? 'hit' : 'filled');
       h += `<div class="tile ${cls}">${c}</div>`;
     }
-    return `<div class="wrow ${opts.shake ? 'shake' : ''}">${h}</div>`;
+    return `<div class="wrow ${opts.input ? 'inrow ' : ''}${opts.shake ? 'shake' : ''}">${h}</div>`;
   }
+  const mk = w => PICK.mask(w, FILTER());
   const board = (path, small) => `<div class="board ${small ? 'small' : ''}">${path.map(w => tiles(w)).join('')}</div>`;
 
   function sorted() {
@@ -726,6 +744,7 @@
         ${isHost() ? '<button class="btn primary" id="start">Start game</button>' : ''}
         <button class="btn" id="leave">Leave</button>
       </div>
+      ${S.filter ? '<div class="fnote">A player has the language filter on, so strong swear words will not be given as start words.</div>' : ''}
       <button class="btn" id="unlimited" style="margin-top:14px">${ICON.loop} Play Unlimited while you wait</button>
       ${P && P.lobby ? `<div class="overlay" id="ov"><div class="modal epop">${pplay()}</div></div>` : ''}
       ${isHost() ? `<button class="btn primary settings-btn" id="menu">${ICON.gear} Lobby settings</button>` : '<div class="hint" style="margin-top:14px">Waiting for the host to start the game</div>'}
@@ -749,13 +768,14 @@
       ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, m === 'ranked' ? 0 : 1, m === 'ranked' ? 200 : 100)}
       ${m === 'ranked' ? `<div class="modedesc">Currently, first place scores ${S.players.length} point${S.players.length === 1 ? '' : 's'}</div>` : ''}
       <label class="field">Undos allowed<input type="checkbox" id="s-undo" ${s.undo ? 'checked' : ''}></label>
+      <label class="field" title="Off: start words with lines like the last few are skipped. On: any word can follow any word.">True random<input type="checkbox" id="s-random" ${s.trueRandom ? 'checked' : ''}></label>
       <button class="btn primary" id="closeSettings">Done</button>
     </div></div>`;
   }
 
   function game() {
     const p = me(), s = S.settings, t = secsLeft();
-    let top = `<div class="heading">${S.startWord ? esc(S.startWord) + ' → POOP' : '&nbsp;'}</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
+    let top = `<div class="heading">${S.startWord ? mk(S.startWord) + ' → POOP' : '&nbsp;'}</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
     if (S.first) top += `<div class="banner">${esc(S.first.name)} finished in ${S.first.len}!</div>`;
     if (t != null && S.state === 'playing') top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
     let body;
@@ -768,7 +788,7 @@
         <button class="btn" id="spectate" ${playing || S.state !== 'playing' ? 'disabled' : ''}>${ICON.eye} Spectate</button></div>
         <div class="board" id="board">${p.path.map(w => tiles(w)).join('')}${playing && p.path[p.path.length - 1] !== TARGET ? tiles(typed, { input: true, shake }) : ''}</div>
         <div class="msg">${esc(msg)}</div>
-        ${hintOn && playing && hint && hint.from === p.path[p.path.length - 1] ? `<div class="hintpath">${hint.path.length - 1} to go: ${hint.path.slice(1).map(esc).join(' → ')}</div>` : ''}
+        ${hintOn && playing && hint && hint.from === p.path[p.path.length - 1] ? `<div class="hintpath">${hint.path.length - 1} to go: ${hint.path.slice(1).map(esc).map(mk).join(' → ')}</div>` : ''}
         ${playing ? '' : `<div class="done">${p.status === 'finished' ? `Finished in ${p.count}!` : '🏳️ You gave up.'} Waiting for the round to end…</div>`}`;
     }
     return `<div class="game">${sidebar()}<div class="main">${top}${body}</div></div>
@@ -849,6 +869,7 @@
     const codeVal = (document.getElementById('code') || {}).value;
     chatEl.hidden = !S; if (!S) chatPeek.hidden = true;
     document.body.classList.toggle('noacct', !!(S || P || D || reconnecting));
+    document.body.classList.toggle('ingame', !!(S && S.state !== 'lobby'));
     PA.setLobby(S ? { code: S.code, send } : null);
     // Unlimited opened from the lobby screen closes by itself as soon as the lobby screen goes away.
     if (P && P.lobby && (!S || S.state !== 'lobby')) { P = null; typed = ''; msg = ''; }
@@ -866,14 +887,27 @@
       if (last && last !== TARGET && last !== hintAsked) { hintAsked = last; send({ t: 'hint' }); }
     } else hintAsked = '';
     const b = document.getElementById('board');
+    osk.hidden = !(PS.get('kb') && b && b.querySelector('.inrow'));
+    document.body.classList.toggle('osk', !osk.hidden);
     if (b) b.lastElementChild.scrollIntoView({ block: 'nearest' });
   }
 
+  // Settings for a lobby this player has just created: their last ones if they asked to keep them, and their True random choice.
+  let created = false;
+  function firstSettings() {
+    created = false;
+    let s = {};
+    if (PS.get('keepLobby')) try { s = JSON.parse(localStorage.getItem('poople-lobby')) || {}; } catch {}
+    if (s.trueRandom === undefined && PS.get('random')) s.trueRandom = true;
+    delete s.name;
+    if (Object.keys(s).length) send({ t: 'settings', settings: s });
+  }
   function readSettings() {
     const g = id => document.getElementById('s-' + id);
     const s = { ...S.settings };
     for (const k of ['playerLimit', 'timeLimit', 'bonusTime', 'rounds', 'target']) if (g(k) && g(k).value !== '') s[k] = Number(g(k).value);
-    s.mode = g('mode').value; s.undo = g('undo').checked; s.public = g('public').checked; s.name = g('name').value;
+    s.mode = g('mode').value; s.trueRandom = g('random').checked; s.undo = g('undo').checked; s.public = g('public').checked; s.name = g('name').value;
+    try { localStorage.setItem('poople-lobby', JSON.stringify(s)); } catch {}
     return s;
   }
   let bid = localStorage.getItem('poople-bid');
@@ -896,7 +930,8 @@
     if (!PA.name()) localStorage.setItem('poople-name', name);
     else if (name === PA.name()) localStorage.removeItem('poople-dname'); else localStorage.setItem('poople-dname', name);
     error = '';
-    connect(kind === 'join' ? { t: 'join', name, code, bid, auth } : { t: 'create', name, bid, auth });
+    connect(kind === 'join' ? { t: 'join', name, code, bid, auth, filter: FILTER() } : { t: 'create', name, bid, auth, filter: FILTER() });
+    created = kind !== 'join';
   }
 
   app.addEventListener('click', e => {
@@ -942,7 +977,7 @@
       case 'giveup': return send({ t: 'giveup' });
       case 'next': return send({ t: 'next' });
       case 'again': return send({ t: 'again' });
-      case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
+      case 'board': if (!PS.get('kb')) { kb.style.pointerEvents = 'auto'; kb.focus(); } return;
     }
   });
   app.addEventListener('input', e => {
@@ -974,6 +1009,12 @@
     else if (e.target.id === 'name') enter(document.getElementById('code').value.trim() ? 'join' : 'create');
   });
 
+  // Built-in keyboard (Settings): shown under the board instead of the device's own keyboard.
+  const osk = document.createElement('div'); osk.id = 'osk'; osk.hidden = true;
+  osk.innerHTML = ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'].map(r => `<div>${[...r].map(c => (c === '>' ? '<button class="w" data-k="Enter">Enter</button>' : c === '<' ? '<button class="w" data-k="Backspace">⌫</button>' : `<button data-k="${c}">${c}</button>`)).join('')}</div>`).join('');
+  document.body.append(osk);
+  osk.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k); });
+  addEventListener('poople-settings', () => { if (S) send({ t: 'prefs', filter: FILTER() }); render(); });
   function key(k) {
     if (k === '`') { if (PA.owner()) { hintOn = !hintOn; render(); } return; }
     if (D) return dkey(k);
