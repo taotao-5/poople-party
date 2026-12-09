@@ -429,9 +429,12 @@ const close = cs => cs.forEach(c => c.ws.close());
     }
     const K = PICK(D), starts = q.filter(w => D.get(w) >= 2);
     assert.ok(K.similar('ARMS', 'ARTS'), 'ARMS and ARTS have similar lines');
-    // a shared ending alone is never "similar": two words three steps out share only their last two words
-    const d3 = starts.filter(w => D.get(w) === 3);
-    assert.ok(!K.similar(d3[0], d3[1]));
+    // short lines are compared whole: JUMP and HUMP have the same line, and never follow each other
+    assert.ok(K.similar('JUMP', 'HUMP')); assert.ok(!K.similar('JUMP', 'BOOK'));
+    for (let i = 0; i < 300; i++) { const rec = ['JUMP']; assert.notStrictEqual(K.pick(['HUMP', 'JUMP', 'ARMS'], rec), 'HUMP'); }
+    // a shared ending alone is never "similar" for longer lines
+    const d5 = starts.filter(w => D.get(w) === 5), e = d5.find(w => d5.some(x => x !== w && [...K.bigames(w)].some(b => K.bigames(x).has(b)) && !K.similar(w, x)));
+    assert.ok(e, 'two five-step words sharing an ending can follow each other');
     const run = tr => { const rec = [], out = []; let hits = 0; for (let i = 0; i < 3000; i++) { const prev = rec.slice(); const w = K.pick(starts, rec, tr); if (prev.some(r => K.similar(w, r))) hits++; out.push(w); } return hits; };
     const semi = run(false), tru = run(true);
     assert.ok(semi <= 3, 'semi-random almost never gives similar lines close together: ' + semi);
