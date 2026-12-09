@@ -66,7 +66,8 @@ ${near}<h2>Solve another word</h2>${LOOKUP}
 ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].length, 'word')})</h2><div class="pwords plain">${by[d].map(w => `<a href="/solve/${w.toLowerCase()}">${w}</a>`).join('')}</div>`).join('')}` });
   }
   function howTo() {
-    const ex = shortestPath(['COLD', 'WORD', 'GAME'].find(w => DIST.has(w)) || reach[reach.length - 1]);
+    const demo = ['PEED', 'PEEP', 'PREP', 'PROP', TARGET];
+    const ex = demo.every((w, i) => (i ? DIST.get(w) === DIST.get(demo[i - 1]) - 1 : DIST.has(w))) ? demo : shortestPath(reach[reach.length - 1]);
     const faq = [
       ['What is Poople?', 'Poople is a word ladder game. You start from a four-letter word and change one letter at a time, making a valid word at every step, until you reach the word POOP.'],
       ['Is Poople Party free?', 'Yes. Poople Party is free to play in a web browser, with no account, download or sign-up.'],
@@ -84,7 +85,7 @@ ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].
 <ol><li>Change exactly one letter of the current word.</li><li>The result must be a valid four-letter word.</li><li>Repeat until the word is POOP.</li></ol>
 <p>Fewer words is better. Every start word has a shortest path, and finding it is the skill of the game.</p>
 <h2>Example: ${ex[0]} to POOP</h2>
-<div class="slines"><div class="sline">${ex.map((x, i) => (i ? link(x) : `<span>${x}</span>`)).join('<i>→</i>')}</div></div>
+<div class="board howto" role="img" aria-label="${ex.join(' to ')}">${ex.map(w => `<div class="wrow">${[...w].map((c, i) => `<div class="tile ${c === TARGET[i] ? 'hit' : 'filled'}">${c}</div>`).join('')}</div>`).join('')}</div>
 <p>That is ${plural(ex.length - 1, 'step')}, the shortest possible for ${ex[0]}. See <a href="/solve/${ex[0].toLowerCase()}">every shortest line from ${ex[0]}</a>.</p>
 <h2>Playing with friends</h2>
 <p>On the <a href="/play">Play page</a>, enter a display name and create a lobby, then share the invite link or the four-letter lobby code. Up to 8 players get the same start word after a countdown. The host picks the game mode, time limits, rounds and whether undo is allowed. Once you finish or give up you can watch the other boards live.</p>

@@ -839,7 +839,7 @@
       ${awards ? `<div class="awards">${awards}</div>` : ''}
       <h3 class="rhead">Final rankings${golf() ? ' (low wins)' : ''}</h3>
       <div class="ranks">${rows}</div>
-      <div class="footer">${isHost() ? '<button class="btn primary" id="next">Back to lobby</button>' : '<span class="hint">Waiting for the host to return to the lobby</span>'}${leaveBtn()}</div>
+      <div class="footer">${isHost() ? '<button class="btn" id="next">Back to lobby</button><button class="btn primary" id="again">Play again</button>' : '<span class="hint">Waiting for the host to play again or return to the lobby</span>'}${leaveBtn()}</div>
     </div>`;
   }
 
@@ -941,6 +941,7 @@
       }
       case 'giveup': return send({ t: 'giveup' });
       case 'next': return send({ t: 'next' });
+      case 'again': return send({ t: 'again' });
       case 'board': kb.style.pointerEvents = 'auto'; kb.focus(); return;
     }
   });

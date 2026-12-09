@@ -38,6 +38,7 @@ button:disabled { opacity: .45; cursor: default; }
 @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 .board.small .tile { width: 30px; height: 30px; font-size: 14px; border-radius: 5px; border-width: 1.5px; }
 .board.small, .board.small .wrow { gap: 3px; }
+.board.howto { margin: 14px 0 18px; }
 
 /* lobby */
 .code-box { text-align: center; }
@@ -156,7 +157,7 @@ button:disabled { opacity: .45; cursor: default; }
 .shortest .paths { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; }
 .footer { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
 .footer .btn { min-width: 180px; }
-.footer .leave-btn { padding: 9px 18px; font-size: 15px; font-weight: 700; color: var(--text); box-shadow: 0 3px 0 var(--border); }
+.footer .btn:not(.primary) { padding: 9px 18px; font-size: 15px; font-weight: 700; color: var(--text); box-shadow: 0 3px 0 var(--border); }
 .footer .leave-btn.danger { color: #fff; box-shadow: 0 3px 0 #8c1d18; }
 .center-text { text-align: center; }
 

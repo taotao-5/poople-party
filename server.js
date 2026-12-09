@@ -372,6 +372,8 @@ const handlers = {
     if (l.state === 'gameEnd') toLobby(l);
     else if (l.state === 'roundEnd') { if (l.gameOver) endGame(l); else startRound(l); }
   },
+  // Play again: straight into a new game with the same settings, skipping the lobby.
+  again(ws) { const l = ws.lobby; if (l.hostId === ws.player.id && l.state === 'gameEnd') { toLobby(l); startRound(l); } },
   word(ws, m) {
     const l = ws.lobby, p = ws.player;
     if (Number.isInteger(m.n)) p.seq = m.n;
