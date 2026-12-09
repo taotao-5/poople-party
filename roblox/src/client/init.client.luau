@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local StarterGui = game:GetService("StarterGui")
+local GuiService = game:GetService("GuiService")
 local SocialService = game:GetService("SocialService")
 
 local Shared = ReplicatedStorage:WaitForChild("Poople")
@@ -50,7 +51,7 @@ local root = UI.new("Frame", { BackgroundColor3 = C.bg, BorderSizePixel = 0, Par
 local page = UI.new("ScrollingFrame", {
 	BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	ScrollBarThickness = 6, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = root,
-}, { UI.list("v", 14), UI.new("UIPadding", { PaddingTop = UDim.new(0, 64), PaddingBottom = UDim.new(0, 40) }) })
+}, { UI.list("v", 14), UI.new("UIPadding", { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 40) }) })
 local overlay = UI.new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Visible = false, Active = true, Parent = root })
 local toast = UI.new("TextLabel", { BackgroundColor3 = C.text, TextColor3 = C.white, TextSize = 15, FontFace = UI.font(Enum.FontWeight.SemiBold), AutomaticSize = Enum.AutomaticSize.XY,
 	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52), Visible = false, ZIndex = 20, Parent = root }, { UI.corner(8), UI.pad(14, 8) })
@@ -59,8 +60,13 @@ local function fit()
 	local s = math.clamp(math.min(vp.X / (W + 60), vp.Y / 520), 0.5, 1.25)
 	scale.Scale = s
 	root.Size = UDim2.fromScale(1 / s, 1 / s)
+	-- The page starts below Roblox's own top-bar buttons, whatever the window size.
+	local top = math.max(GuiService.TopbarInset.Height, 36) / s
+	page.Position = UDim2.fromOffset(0, top)
+	page.Size = UDim2.new(1, 0, 1, -top)
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fit)
 fit()
 
 -- State -------------------------------------------------------------------------------------------------------
@@ -593,7 +599,7 @@ local function statusText(p)
 	elseif p.waiting then
 		return "Joins next round"
 	elseif p.status == "gaveup" then
-		return "Gave up"
+		return "🏳️ Gave up"
 	elseif S.settings.mode == "shortest" and S.state ~= "roundEnd" and p.count == nil then
 		return if p.status == "finished" then "Finished" else "?"
 	elseif p.status == "finished" then
@@ -698,7 +704,7 @@ local function game()
 		if playing and S.state == "playing" then
 			table.insert(main, A.keyboard())
 		elseif S.state == "playing" then
-			table.insert(main, UI.text((if p.status == "finished" then `Finished in {p.count}!` else "You gave up.") .. " Waiting for the round to end…", 16, { weight = Enum.FontWeight.SemiBold, width = 480 }))
+			table.insert(main, UI.text((if p.status == "finished" then `Finished in {p.count}!` else "🏳️ You gave up.") .. " Waiting for the round to end…", 16, { weight = Enum.FontWeight.SemiBold, width = 480 }))
 		end
 	end
 	local m = nil
@@ -730,7 +736,7 @@ local function roundEnd()
 			UI.text(p.name, 14, { weight = Enum.FontWeight.Bold, width = 150 }),
 			UI.text("+" .. tostring(p.roundPoints or 0), 18, { weight = Enum.FontWeight.ExtraBold, color = C.brown }),
 			UI.board(p.path or {}, { small = true }),
-			UI.text(if p.status == "finished" then plural(p.count or 0, "word") else "Gave up", 13, { color = C.muted }),
+			UI.text(if p.status == "finished" then plural(p.count or 0, "word") else "🏳️ Gave up", 13, { color = C.muted }),
 			UI.text(tostring(p.score), 16, { weight = Enum.FontWeight.Bold }),
 		})
 	end

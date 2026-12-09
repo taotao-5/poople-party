@@ -173,9 +173,29 @@ local function build()
 	end)
 end
 
+-- Labels in crowded spots (around POOP) step to the nearest free place beside their dot.
+local SPOTS = { { 0, -1 }, { 0, 1 }, { 1, 0 }, { -1, 0 }, { 1, -1 }, { -1, -1 }, { 1, 1 }, { -1, 1 }, { 0, -2 }, { 0, 2 }, { 2, 0 }, { -2, 0 }, { 1, -2 }, { -1, -2 }, { 1, 2 }, { -1, 2 } }
+local placed = {}
 local function label(n, bold)
+	local w, h = 50 / cam.z, 20 / cam.z
+	local x, y = n.x, n.y - DOT - h / 2
+	for _, s in SPOTS do
+		local cx, cy = n.x + s[1] * (w / 2 + DOT), n.y + s[2] * (h / 2 + DOT)
+		local free = true
+		for _, r in placed do
+			if math.abs(r.x - cx) < w and math.abs(r.y - cy) < h then
+				free = false
+				break
+			end
+		end
+		if free then
+			x, y = cx, cy
+			break
+		end
+	end
+	table.insert(placed, { x = x, y = y })
 	UI.new("TextLabel", { BackgroundColor3 = C.white, BackgroundTransparency = 0.15, Text = n.w, TextSize = 13, FontFace = UI.font(if bold then Enum.FontWeight.ExtraBold else Enum.FontWeight.SemiBold),
-		TextColor3 = C.text, AutomaticSize = Enum.AutomaticSize.XY, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(n.x, n.y - DOT), ZIndex = 7, Parent = hi },
+		TextColor3 = C.text, AutomaticSize = Enum.AutomaticSize.XY, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, y), ZIndex = 7, Parent = hi },
 		{ UI.new("UIScale", { Scale = 1 / cam.z }), UI.pad(3, 1) })
 end
 local function ring(n, color, size)
@@ -187,6 +207,7 @@ function Graph.highlight()
 	for _, ch in hi:GetChildren() do
 		ch:Destroy()
 	end
+	table.clear(placed)
 	local t = 2 / cam.z
 	if sel and byWord[sel] then
 		local a, seen = byWord[sel], { [sel] = true }
@@ -203,13 +224,13 @@ function Graph.highlight()
 				end
 			end
 		end
+		ring(a, C.text, DOT * 2.4)
+		label(a, true)
 		for _, y in one do
 			line(a, byWord[y], C.brown, t, hi, 5)
 			ring(byWord[y], byWord[y].color, DOT * 1.8)
 			label(byWord[y])
 		end
-		ring(a, C.text, DOT * 2.4)
-		label(a, true)
 	end
 	local q = query
 	if #q == 4 and DIST[q] and q ~= TARGET then
