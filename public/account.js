@@ -165,7 +165,7 @@ window.PA = (() => {
   function draw() {
     if (!cfg || !cfg.accounts || !ready) { box.innerHTML = PS.button(); return; }
     box.innerHTML = PS.button() + (!signedIn ? (banned ? '<span class="abanned">This account is banned</span>' : '') + '<button class="btn" data-a="signin">Sign in</button>'
-      : `${me && me.name ? `<button class="btn ibtn" data-a="settings" title="Settings" aria-label="Settings">${GEAR}</button>` : ''}${me && me.owner ? `<button class="btn ibtn" data-a="admin" title="Admin panel" aria-label="Admin panel">${SHIELD}</button>` : ''}<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`);
+      : `${me && me.name ? `<button class="btn ibtn" data-a="settings" title="Settings" aria-label="Settings">${GEAR}</button>` : ''}${me && me.admin ? `<button class="btn ibtn" data-a="admin" title="Admin panel" aria-label="Admin panel">${SHIELD}</button>` : ''}<button class="btn" data-a="open">${me && me.name ? gname() : 'Choose a username'}${me && me.requests ? `<span class="adot">${me.requests}</span>` : ''}</button>`);
     modal.hidden = !open || !signedIn || !me;
     if (modal.hidden) return;
     const msg = `<div class="error">${esc(err)}</div>${note ? `<div class="anote">${esc(note)}</div>` : ''}`;

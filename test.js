@@ -503,6 +503,11 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.strictEqual(await code(null, 'GET'), 401); assert.strictEqual(await code('adm1', 'GET'), 403);
     assert.strictEqual(await code('adm1', 'POST', { a: 'banner', text: 'x' }), 403);
     assert.strictEqual((await api('adm1', 'GET', 'me')).owner, undefined); assert.strictEqual((await api('owner', 'GET', 'me')).owner, true);
+    // an admin account gets the panel but not the owner's hint, and cannot act on the owner's account
+    await api('helper', 'POST', 'username', { username: 'Helpful' });
+    const hm = await api('helper', 'GET', 'me'); assert.strictEqual(hm.admin, true); assert.strictEqual(hm.owner, undefined);
+    assert.strictEqual((await api('owner', 'GET', 'me')).admin, true); assert.strictEqual(await code('helper', 'GET'), 200);
+    assert.strictEqual(await code('helper', 'POST', { a: 'ban', uid: 'owner', on: true }), 403);
     // live view, kick and close
     const a1 = await client(); a1.send({ t: 'create', name: 'One' }); await a1.until(s => s.code);
     const a2 = await client(); a2.send({ t: 'join', code: a1.s.code, name: 'Two' }); await a2.until(s => s.code);

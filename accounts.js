@@ -73,17 +73,19 @@ function firestoreStore(db) {
 module.exports = function ({ lobbyOf, online, DIST, starts, live, closeLobby, kick, dropUid, badChanged }) {
   // The site owner's account, recognised by the verified Google email on its sign-in.
   const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'poopleparty1@gmail.com').toLowerCase(), owners = new Set();
+  // Extra accounts allowed into the admin panel. They do not get the owner's hint and cannot act on the owner's account.
+  const ADMIN_EMAILS = new Set((process.env.ADMIN_EMAILS || 'ajhtwin@gmail.com').toLowerCase().split(',').map(s => s.trim()).filter(Boolean)), admins = new Set();
   let verify = null, store = null, deleteAuthUser = async () => {}, webConfig = null;
   if (process.env.FIREBASE_SERVICE_ACCOUNT && process.env.FIREBASE_WEB_CONFIG) {
     const admin = require('firebase-admin');
     admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
-    verify = async token => { const d = await admin.auth().verifyIdToken(token); if (d.email_verified && String(d.email).toLowerCase() === OWNER_EMAIL) owners.add(d.uid); return d.uid; };
+    verify = async token => { const d = await admin.auth().verifyIdToken(token); const e = String(d.email).toLowerCase(); if (d.email_verified && e === OWNER_EMAIL) owners.add(d.uid); else if (d.email_verified && ADMIN_EMAILS.has(e)) admins.add(d.uid); return d.uid; };
     deleteAuthUser = uid => admin.auth().deleteUser(uid);
     store = firestoreStore(admin.firestore());
     webConfig = JSON.parse(process.env.FIREBASE_WEB_CONFIG);
   } else if (process.env.ACCOUNTS_TEST === '1') {
     // Automated tests only: tokens look like "test:<uid>".
-    verify = async token => { const m = /^test:([a-z0-9]{1,20})$/.exec(token); if (!m) throw new Error('bad token'); if (m[1] === 'owner') owners.add(m[1]); return m[1]; };
+    verify = async token => { const m = /^test:([a-z0-9]{1,20})$/.exec(token); if (!m) throw new Error('bad token'); if (m[1] === 'owner') owners.add(m[1]); if (m[1] === 'helper') admins.add(m[1]); return m[1]; };
     store = memoryStore();
     webConfig = { test: true };
   }
@@ -252,14 +254,14 @@ module.exports = function ({ lobbyOf, online, DIST, starts, live, closeLobby, ki
       if (!uid) return out(401, { error: 'Sign in again' });
       const body = m === 'GET' ? {} : await readBody(req);
       if (url === '/api/admin') {
-        if (!owners.has(uid)) return out(403, { error: 'Not allowed' });
+        if (!owners.has(uid) && !admins.has(uid)) return out(403, { error: 'Not allowed' });
         return out(200, m === 'GET' ? await adminView() : await adminAction(uid, body));
       }
       const mine = await store.get('users', uid);
       if (mine && mine.ban) return url === '/api/me' && m === 'GET' ? out(200, { uid, banned: true }) : out(403, { error: 'This account is banned' });
       if (url === '/api/me' && m === 'GET') {
         const u = await account(uid), d = await store.get('userdata', uid);
-        return out(200, { ...pub(uid, u), set: u.set || null, fav: u.fav || null, requests: u.reqIn.length, data: d || null, owner: owners.has(uid) || undefined, nameNext: u.nameAt && u.nameAt + CHANGE_MS > Date.now() ? u.nameAt + CHANGE_MS : 0 });
+        return out(200, { ...pub(uid, u), set: u.set || null, fav: u.fav || null, requests: u.reqIn.length, data: d || null, owner: owners.has(uid) || undefined, admin: owners.has(uid) || admins.has(uid) || undefined, nameNext: u.nameAt && u.nameAt + CHANGE_MS > Date.now() ? u.nameAt + CHANGE_MS : 0 });
       }
       if (url === '/api/me' && m === 'DELETE') { await remove(uid); return out(200, { ok: true }); }
       if (url === '/api/username' && m === 'POST') { const u = await setName(uid, body.username); return out(200, { ...pub(uid, u), nameNext: u.nameAt ? u.nameAt + CHANGE_MS : 0 }); }
@@ -291,13 +293,14 @@ module.exports = function ({ lobbyOf, online, DIST, starts, live, closeLobby, ki
     return true;
   }
 
-  // Admin panel, for the site owner's account only.
+  // Admin panel, for the site owner's account and the admin accounts.
   const adminUser = (uid, u) => ({ uid, name: u.name, was: u.name ? undefined : (u.old || []).slice(-1)[0], created: u.created, stats: u.stats, xp: u.xp || 0, unl: u.unl || 0, ps: u.ps || 0, gold: !!u.gold, ban: !!u.ban, noBoard: !!u.noBoard, online: online(uid), friends: u.friends.length });
   const adminView = async () => ({ live: live ? live() : null, accounts: await raw.count('users').catch(() => null), banner: site.banner, bad: site.bad || PICK.DEFAULT_BAD, defaultBad: PICK.DEFAULT_BAD });
   const saveSite = () => store.txn(async t => { t.set('admin', 'site', { banner: site.banner, bad: site.bad }); });
   async function adminAction(self, b) {
     const edit = async (uid, fn) => {
       if (typeof uid !== 'string' || !uid) throw fail(400, 'No account given');
+      if (owners.has(uid) && !owners.has(self)) throw fail(403, "Not allowed on the owner's account");
       const r = await store.txn(async t => { const u = await t.get('users', uid); if (!u) throw fail(404, 'No such account'); const names = fn(u) || []; for (const n of names) t.del('names', n); t.set('users', uid, u); return u; });
       seen(uid, r);
       return { user: adminUser(uid, r) };
