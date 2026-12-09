@@ -137,12 +137,12 @@ window.PA = (() => {
   const SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>';
   // Admin panel: only the site owner's account gets the button, and the server checks the account on every call.
   const dur = s => (s >= 86400 ? Math.floor(s / 86400) + 'd ' : '') + Math.floor(s % 86400 / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm';
-  const MODES = { fastest: 'Fastest wins', ranked: 'Fastest ranked', shortest: 'Shortest wins', golf: 'Golf', fts: 'Fastest → Shortest' };
+  const MODES = { fastest: 'Fastest', shortest: 'Shortest', golf: 'Golf', competitive: 'Competitive' };
   function adminBody(msg) {
     if (!adm) return `<h2>Admin</h2>${msg}<p class="ahint">Loading…</p>`;
     const L = adm.live || { up: 0, sockets: 0, online: 0, lobbies: [] };
     const tag = (t, bad) => `<span class="adtag ${bad ? 'bad' : ''}">${t}</span>`;
-    const lob = l => `<div class="adcard"><div><b>${esc(l.code)}</b>${l.name ? ' ' + esc(l.name) : ''}${tag(l.public ? 'public' : 'private')}${tag(l.state === 'lobby' ? 'in lobby' : 'round ' + l.round)}<br><span class="sub">${esc(MODES[l.mode] || l.mode)} · ${l.players.length} player${l.players.length === 1 ? '' : 's'}</span></div>
+    const lob = l => `<div class="adcard"><div><b>${esc(l.code)}</b>${l.name ? ' ' + esc(l.name) : ''}${tag(l.public ? 'public' : 'private')}${tag(l.state === 'lobby' ? 'in lobby' : 'round ' + l.round)}<br><span class="sub">${esc(MODES[l.mode] || l.mode)}${l.scoring ? ' · ' + (l.scoring === 'ranked' ? 'Ranked' : 'Winner-take-all') : ''} · ${l.players.length} player${l.players.length === 1 ? '' : 's'}</span></div>
       ${l.players.map(p => `<div class="afriend"><span>${esc(p.name)}${p.user ? ` <span class="sub">(${esc(p.user)})</span>` : ''}${p.host ? tag('host') : ''}${p.offline ? tag('offline') : ''}</span><button class="btn" data-a="adm-kick" data-code="${esc(l.code)}" data-id="${esc(p.id)}">Kick</button></div>`).join('')}
       <div class="adbtns"><button class="btn danger" data-a="adm-close" data-code="${esc(l.code)}">Close lobby</button></div></div>`;
     const usr = u => `<div class="adcard"><div><b>${u.name ? esc(u.name) : '(no username' + (u.was ? ', was ' + esc(u.was) : '') + ')'}</b>${u.ban ? tag('banned', 1) : ''}${u.noBoard ? tag('off leaderboards') : ''}${u.online ? tag('online') : ''}<br>

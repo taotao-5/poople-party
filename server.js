@@ -45,8 +45,11 @@ function oneLetterApart(a, b) {
   return d === 1;
 }
 
-const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, public: false, name: '', trueRandom: false };
-const MODES = ['fastest', 'ranked', 'shortest', 'golf', 'fts'];
+const MIN_STEPS = 2, MAX_STEPS = Math.max(...START_WORDS.map(w => DIST.get(w)));
+const DEFAULT_SETTINGS = { playerLimit: 4, mode: 'fastest', scoring: 'ranked', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, minSteps: 3, maxSteps: MAX_STEPS, undo: true, public: false, name: '', trueRandom: false };
+const MODES = ['fastest', 'shortest', 'golf', 'competitive'];
+// Fastest and Shortest are scored either by place (ranked) or with one point for the winner (winner-take-all).
+const isRanked = s => (s.mode === 'fastest' || s.mode === 'shortest') && s.scoring === 'ranked';
 const clamp = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
 
 const lobbies = new Map();
@@ -59,7 +62,7 @@ const ACC = require('./accounts')({
   // Admin panel: what is happening on the server right now, and the owner's actions on lobbies.
   live: () => ({
     up: Math.round(process.uptime()), sockets: wss.clients.size, online: presence.size,
-    lobbies: [...lobbies.values()].map(l => ({ code: l.code, name: l.settings.name, public: l.settings.public, mode: l.settings.mode, state: l.state, round: l.round,
+    lobbies: [...lobbies.values()].map(l => ({ code: l.code, name: l.settings.name, public: l.settings.public, mode: l.settings.mode, scoring: l.settings.mode === 'fastest' || l.settings.mode === 'shortest' ? l.settings.scoring : undefined, state: l.state, round: l.round,
       players: l.players.map(p => ({ id: p.id, name: p.name, user: p.uname || undefined, host: p.id === l.hostId || undefined, offline: p.offline || undefined })) })),
   }),
   closeLobby(code) {
@@ -123,7 +126,7 @@ function publicLobbies() {
     if (!l.settings.public) continue;
     const host = l.players.find(p => p.id === l.hostId) || l.players[0];
     const s = l.settings;
-    out.push({ code: l.code, name: s.name || `${host.name}'s lobby`, host: host.name, players: l.players.length, limit: s.playerLimit, mode: s.mode, inGame: l.state !== 'lobby', round: l.round, rounds: s.rounds, target: s.target });
+    out.push({ code: l.code, name: s.name || `${host.name}'s lobby`, host: host.name, players: l.players.length, limit: s.playerLimit, mode: s.mode, scoring: isRanked(s) ? 'ranked' : undefined, inGame: l.state !== 'lobby', round: l.round, rounds: s.rounds, target: s.target });
   }
   return out.sort((a, b) => (a.players >= a.limit) - (b.players >= b.limit) || b.players - a.players).slice(0, 100);
 }
@@ -157,8 +160,8 @@ function chat(l, entry) {
   if (l.chat.length > 50) l.chat.shift();
   for (const p of l.players) send(p.ws, { t: 'chat', entries: [entry] });
 }
-// Until the host types a "first to" number, Fastest ranked uses 5 points per player in the lobby (1st place scores one per player).
-function autoTarget(l) { if (l.autoTarget && l.state === 'lobby') l.settings.target = l.settings.mode === 'ranked' ? Math.min(200, 5 * l.players.length) : DEFAULT_SETTINGS.target; }
+// Until the host types a "first to" number, ranked scoring uses 5 points per player in the lobby (1st place scores one per player).
+function autoTarget(l) { if (l.autoTarget && l.state === 'lobby') l.settings.target = isRanked(l.settings) ? Math.min(200, 5 * l.players.length) : DEFAULT_SETTINGS.target; }
 function broadcast(l) { autoTarget(l); for (const p of l.players) send(p.ws, view(l, p)); }
 function setTimer(l, ms, fn) {
   clearTimeout(l.timer);
@@ -172,7 +175,9 @@ function startRound(l) {
   l.first = null; l.shortest = null; l.finishSeq = 0;
   // One player with the language filter on is enough to keep filtered words out of the round.
   l.filtered = l.players.some(p => p.filter);
-  l.startWord = K.pick(l.filtered ? CLEAN_STARTS : START_WORDS, l.recent, l.settings.trueRandom);
+  // Start words come from the lobby's step range; a range with no words in it falls back to every word.
+  const all = l.filtered ? CLEAN_STARTS : START_WORDS, inRange = all.filter(w => DIST.get(w) >= l.settings.minSteps && DIST.get(w) <= l.settings.maxSteps);
+  l.startWord = K.pick(inRange.length ? inRange : all, l.recent, l.settings.trueRandom);
   for (const p of l.players) {
     if (p.waiting) { p.waiting = false; if (isGolf(l)) p.score = Math.max(0, ...l.players.filter(q => q !== p && !q.waiting).map(q => q.score)); }
     p.status = 'playing'; p.path = [l.startWord]; p.finishedAt = 0; p.roundPoints = null;
@@ -191,7 +196,7 @@ function checkRoundEnd(l) {
   if (l.state !== 'playing') return;
   const ps = active(l);
   if (!ps.length || ps.every(p => p.status !== 'playing')) return endRound(l);
-  if (l.settings.mode === 'fastest' && ps.some(p => p.status === 'finished')) return endRound(l);
+  if (l.settings.mode === 'fastest' && !isRanked(l.settings) && ps.some(p => p.status === 'finished')) return endRound(l);
   broadcast(l);
 }
 
@@ -205,12 +210,14 @@ function endRound(l) {
   const optimal = DIST.get(l.startWord);
   for (const p of ps) p.roundPoints = 0;
   const m = l.settings.mode;
-  if (m === 'fastest') {
+  if (isRanked(l.settings)) {
+    // Players level with each other share a place and count as one player: with n places, 1st scores n, 2nd n-1, and so on.
+    const key = m === 'fastest' ? p => p.finishedAt : len, places = [...new Set(finished.map(key))].sort((a, b) => a - b);
+    const n = places.length + ps.length - finished.length;
+    for (const p of finished) p.roundPoints = n - places.indexOf(key(p));
+  } else if (m === 'fastest') {
     finished.sort((a, b) => a.finishedAt - b.finishedAt);
     if (finished[0]) finished[0].roundPoints = 1;
-  } else if (m === 'ranked') {
-    finished.sort((a, b) => a.finishedAt - b.finishedAt);
-    finished.forEach((p, i) => { p.roundPoints = ps.length - i; });
   } else if (m === 'shortest') {
     const best = Math.min(...finished.map(len));
     for (const p of finished) if (len(p) === best) p.roundPoints = 1;
@@ -360,14 +367,18 @@ const handlers = {
     const l = ws.lobby;
     if (l.hostId !== ws.player.id || l.state !== 'lobby') return;
     const s = m.settings || {}, cur = l.settings;
-    const mode = MODES.includes(s.mode) ? s.mode : cur.mode;
+    // Older saved settings still name the two modes that were renamed.
+    if (s.mode === 'ranked') { s.mode = 'fastest'; s.scoring = 'ranked'; } else if (s.mode === 'fts') s.mode = 'competitive';
+    const mode = MODES.includes(s.mode) ? s.mode : cur.mode, scoring = s.scoring === 'ranked' || s.scoring === 'wta' ? s.scoring : cur.scoring;
+    const ranked = isRanked({ mode, scoring }), minSteps = clamp(s.minSteps, MIN_STEPS, MAX_STEPS, cur.minSteps);
     if (Number.isFinite(Number(s.target)) && s.target !== '' && s.target != null && Number(s.target) !== cur.target) l.autoTarget = false;
     l.settings = {
       playerLimit: Math.max(l.players.length, clamp(s.playerLimit, 1, 8, cur.playerLimit)),
-      mode,
+      mode, scoring,
+      minSteps, maxSteps: Math.max(minSteps, clamp(s.maxSteps, MIN_STEPS, MAX_STEPS, cur.maxSteps)),
       timeLimit: clamp(s.timeLimit, 5, 60, cur.timeLimit),
       bonusTime: clamp(s.bonusTime, 5, 60, cur.bonusTime),
-      target: mode === 'ranked' ? clamp(s.target, 0, 200, cur.target) : clamp(s.target, 1, 100, Math.min(100, Math.max(1, cur.target))),
+      target: ranked ? clamp(s.target, 0, 200, cur.target) : clamp(s.target, 1, 100, Math.min(100, Math.max(1, cur.target))),
       rounds: clamp(s.rounds, 1, 100, cur.rounds),
       undo: !!s.undo,
       public: s.public === undefined ? cur.public : !!s.public,
@@ -424,7 +435,7 @@ const handlers = {
     if (w === TARGET) {
       p.stats.paths.push([...p.path]);
       p.status = 'finished'; p.finishedAt = ++l.finishSeq; p.finishMs = Date.now() - l.roundStart;
-      if (l.settings.mode === 'fts' && !l.first) {
+      if (l.settings.mode === 'competitive' && !l.first) {
         l.first = { id: p.id, name: p.name, len: p.path.length - 1 };
         setTimer(l, l.settings.bonusTime * 1000, () => endRound(l));
       }

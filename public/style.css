@@ -407,3 +407,4 @@ body.ingame #banner { display: none; }
 .adtag.bad { background: var(--red); color: #fff; }
 #ad-bad { font: inherit; font-size: 14px; min-height: 84px; resize: vertical; text-transform: uppercase; }
 .abanned { color: var(--red); font-size: 13px; font-weight: 700; }
+#s-mode, #s-scoring { width: 176px; }

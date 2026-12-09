@@ -23,12 +23,21 @@
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
   };
   const MODES = {
-    fastest: ['Fastest wins', 'First player to reach POOP wins the round and scores 1 point.'],
-    ranked: ['Fastest ranked', 'Everyone races to POOP. With n players, 1st to finish scores n, 2nd scores n-1, and so on.'],
-    shortest: ['Shortest wins', 'Fewest words to reach POOP within the time limit scores 1 point. Ties all score.'],
+    fastest: ['Fastest', 'Everyone races to POOP. Reaching it sooner is better.'],
+    shortest: ['Shortest', 'Reach POOP in the fewest words within the time limit.'],
     golf: ['Golf', 'Your word count is added to your score each round. Lowest total wins.'],
-    fts: ['Fastest → Shortest', 'First to POOP wins unless someone finishes with a shorter path in the bonus time.'],
+    competitive: ['Competitive', 'First to POOP wins unless someone finishes with a shorter path in the bonus time.'],
   };
+  // Fastest and Shortest can be scored two ways.
+  const SCORING = {
+    ranked: { fastest: 'With n players, 1st to finish scores n, 2nd scores n-1, and so on.', shortest: 'With n players, the shortest path scores n, the next shortest n-1, and so on.' },
+    wta: { fastest: 'The first player to reach POOP wins the round and scores 1 point.', shortest: 'The fewest words to reach POOP scores 1 point. Ties all score.' },
+  };
+  const SCORE_NAMES = { ranked: 'Ranked', wta: 'Winner-take-all' };
+  const scored = m => m === 'fastest' || m === 'shortest';
+  const isRanked = s => scored(s.mode) && s.scoring === 'ranked';
+  const modeName = s => (MODES[s.mode] || [s.mode])[0] + (scored(s.mode) ? ' · ' + SCORE_NAMES[s.scoring === 'ranked' ? 'ranked' : 'wta'] : '');
+  const MINS = 2;
 
   let ws = null, S = null, offset = 0;
   let name = localStorage.getItem('poople-name') || '';
@@ -706,7 +715,7 @@
       const full = l.players >= l.limit;
       return `<button class="prow ${full ? 'full' : ''}" data-join="${esc(l.code)}" ${full ? 'disabled' : ''}>
         <span class="ptop"><b>${esc(l.name)}</b><span class="pcode">${esc(l.code)}</span></span>
-        <span class="pmeta">Host: ${esc(l.host)} · ${esc((MODES[l.mode] || [l.mode])[0])}${l.inGame ? ' · ' + (l.mode === 'golf' ? `round ${l.round} of ${l.rounds}` : `round ${l.round}, first to ${l.target}`) : ''}</span>
+        <span class="pmeta">Host: ${esc(l.host)} · ${esc(modeName(l))}${l.inGame ? ' · ' + (l.mode === 'golf' ? `round ${l.round} of ${l.rounds}` : `round ${l.round}, first to ${l.target}`) : ''}</span>
         <span class="pbot"><span class="pcount">${l.players} / ${l.limit} players</span><span class="pill ${full ? 'fullpill' : 'on'}">${full ? 'Full' : l.inGame ? 'Spectate, play next round' : 'Join'}</span></span></button>`;
     };
     const group = (title, a) => a.length ? `<div class="pgroup">${title} (${a.length})</div>${a.map(row).join('')}` : '';
@@ -722,10 +731,11 @@
   setInterval(pollPubs, 4000); pollPubs();
   function summary() {
     const s = S.settings, m = s.mode;
-    const parts = [MODES[m][0]];
+    const parts = [modeName(s)];
     if (m === 'shortest' || m === 'golf') parts.push(`${s.timeLimit}s time limit`);
-    if (m === 'fts') parts.push(`${s.bonusTime}s bonus time`);
+    if (m === 'competitive') parts.push(`${s.bonusTime}s bonus time`);
     parts.push(m === 'golf' ? `best of ${s.rounds} rounds` : `first to ${s.target}`);
+    parts.push(`words ${s.minSteps === s.maxSteps ? s.minSteps : s.minSteps + ' to ' + s.maxSteps} steps away`);
     parts.push(`up to ${s.playerLimit} player${s.playerLimit === 1 ? '' : 's'}`, s.undo ? 'undo on' : 'undo off');
     return parts.join(' · ');
   }
@@ -752,6 +762,7 @@
     </div>`;
   }
   const kickBtn = q => (isHost() && q.id !== S.you ? `<button class="kick" data-kick="${q.id}" data-name="${esc(q.name)}" title="Remove ${esc(q.name)} from the lobby">Remove</button>` : '');
+  const sfill = (lo, hi) => `left:${(lo - MINS) * 100 / (MAXD - MINS)}%;right:${(MAXD - hi) * 100 / (MAXD - MINS)}%`;
   function settingsModal() {
     const s = S.settings, m = s.mode;
     const num = (id, label, v, lo, hi) => `<label class="field">${label}<input class="input" type="number" id="s-${id}" min="${lo}" max="${hi}" value="${v}"></label>`;
@@ -761,12 +772,17 @@
       <div class="modedesc">${s.public ? 'Listed on the Play page; anyone can join.' : 'Only people with the code or invite link can join.'}</div>
       <label class="field">Lobby name<input class="input" id="s-name" maxlength="24" placeholder="${esc(me().name)}'s lobby" value="${esc(s.name || '')}"></label>
       ${num('playerLimit', 'Player limit', s.playerLimit, 1, 8)}
-      <label class="field">Scoring system<select class="input" id="s-mode">${Object.keys(MODES).map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${MODES[k][0]}</option>`).join('')}</select></label>
+      <label class="field">Game mode<select class="input" id="s-mode">${Object.keys(MODES).map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${MODES[k][0]}</option>`).join('')}</select></label>
       <div class="modedesc">${MODES[m][1]}</div>
+      ${scored(m) ? `<label class="field">Scoring<select class="input" id="s-scoring">${Object.keys(SCORE_NAMES).map(k => `<option value="${k}" ${k === s.scoring ? 'selected' : ''}>${SCORE_NAMES[k]}</option>`).join('')}</select></label>
+      <div class="modedesc">${SCORING[s.scoring === 'ranked' ? 'ranked' : 'wta'][m]}</div>` : ''}
       ${m === 'shortest' || m === 'golf' ? num('timeLimit', 'Time limit (seconds)', s.timeLimit, 5, 60) : ''}
-      ${m === 'fts' ? num('bonusTime', 'Bonus time limit (seconds)', s.bonusTime, 5, 60) : ''}
-      ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, m === 'ranked' ? 0 : 1, m === 'ranked' ? 200 : 100)}
-      ${m === 'ranked' ? `<div class="modedesc">Currently, first place scores ${S.players.length} point${S.players.length === 1 ? '' : 's'}</div>` : ''}
+      ${m === 'competitive' ? num('bonusTime', 'Bonus time limit (seconds)', s.bonusTime, 5, 60) : ''}
+      ${m === 'golf' ? num('rounds', 'Best of (rounds)', s.rounds, 1, 100) : num('target', 'First to (points)', s.target, isRanked(s) ? 0 : 1, isRanked(s) ? 200 : 100)}
+      ${isRanked(s) ? `<div class="modedesc">Currently, first place scores ${S.players.length} point${S.players.length === 1 ? '' : 's'}</div>` : ''}
+      <div class="field">Start word steps from POOP<b id="s-range">${s.minSteps} – ${s.maxSteps}</b></div>
+      <div class="dual"><i class="track"></i><i class="fill" id="s-fill" style="${sfill(s.minSteps, s.maxSteps)}"></i>
+        <input type="range" id="s-minSteps" min="${MINS}" max="${MAXD}" value="${s.minSteps}" style="z-index:${s.minSteps > (MINS + MAXD) / 2 ? 2 : 0}" aria-label="Fewest steps"><input type="range" id="s-maxSteps" min="${MINS}" max="${MAXD}" value="${s.maxSteps}" aria-label="Most steps"></div>
       <label class="field">Undos allowed<input type="checkbox" id="s-undo" ${s.undo ? 'checked' : ''}></label>
       <label class="field" title="Off: start words with lines like the last few are skipped. On: any word can follow any word.">True random<input type="checkbox" id="s-random" ${s.trueRandom ? 'checked' : ''}></label>
       <button class="btn primary" id="closeSettings">Done</button>
@@ -775,7 +791,7 @@
 
   function game() {
     const p = me(), s = S.settings, t = secsLeft();
-    let top = `<div class="heading">${S.startWord ? mk(S.startWord) + ' → POOP' : '&nbsp;'}</div><div class="sub">${esc(MODES[s.mode][0])} · ${goalText()}</div>`;
+    let top = `<div class="heading">${S.startWord ? mk(S.startWord) + ' → POOP' : '&nbsp;'}</div><div class="sub">${esc(modeName(s))} · ${goalText()}</div>`;
     if (S.first) top += `<div class="banner">${esc(S.first.name)} finished in ${S.first.len}!</div>`;
     if (t != null && S.state === 'playing') top += `<div class="timer ${t <= 5 ? 'low' : ''}" id="timer">${t}</div>`;
     let body;
@@ -855,7 +871,7 @@
     return `<div class="center gameend">
       <div class="gotag">Game over</div>
       <div class="title">${ICON.trophy} ${names} win${winners.length === 1 ? 's' : ''}!</div>
-      <div class="subtitle">${S.walkover ? 'Everyone else left · ' : ''}${esc(MODES[S.settings.mode][0])} · ${S.round} round${S.round === 1 ? '' : 's'} played</div>
+      <div class="subtitle">${S.walkover ? 'Everyone else left · ' : ''}${esc(modeName(S.settings))} · ${S.round} round${S.round === 1 ? '' : 's'} played</div>
       ${awards ? `<div class="awards">${awards}</div>` : ''}
       <h3 class="rhead">Final rankings${golf() ? ' (low wins)' : ''}</h3>
       <div class="ranks">${rows}</div>
@@ -899,6 +915,8 @@
     created = false;
     let s = {};
     if (PS.get('keepLobby')) try { s = JSON.parse(localStorage.getItem('poople-lobby')) || {}; } catch {}
+    // Settings saved before scoring was its own choice.
+    if (s.mode === 'ranked') { s.mode = 'fastest'; s.scoring = 'ranked'; } else if (s.mode === 'fts') s.mode = 'competitive'; else if (s.mode && !s.scoring) s.scoring = 'wta';
     if (s.trueRandom === undefined && PS.get('random')) s.trueRandom = true;
     delete s.name;
     if (Object.keys(s).length) send({ t: 'settings', settings: s });
@@ -906,8 +924,8 @@
   function readSettings() {
     const g = id => document.getElementById('s-' + id);
     const s = { ...S.settings };
-    for (const k of ['playerLimit', 'timeLimit', 'bonusTime', 'rounds', 'target']) if (g(k) && g(k).value !== '') s[k] = Number(g(k).value);
-    s.mode = g('mode').value; s.trueRandom = g('random').checked; s.undo = g('undo').checked; s.public = g('public').checked; s.name = g('name').value;
+    for (const k of ['playerLimit', 'timeLimit', 'bonusTime', 'rounds', 'target', 'minSteps', 'maxSteps']) if (g(k) && g(k).value !== '') s[k] = Number(g(k).value);
+    s.mode = g('mode').value; if (g('scoring')) s.scoring = g('scoring').value; s.trueRandom = g('random').checked; s.undo = g('undo').checked; s.public = g('public').checked; s.name = g('name').value;
     try { localStorage.setItem('poople-lobby', JSON.stringify(s)); } catch {}
     return s;
   }
@@ -982,6 +1000,13 @@
     }
   });
   app.addEventListener('input', e => {
+    if (e.target.id === 's-minSteps' || e.target.id === 's-maxSteps') {
+      const a = document.getElementById('s-minSteps'), b = document.getElementById('s-maxSteps');
+      if (e.target === a) a.value = Math.min(+a.value, +b.value); else b.value = Math.max(+a.value, +b.value);
+      document.getElementById('s-range').textContent = `${a.value} – ${b.value}`;
+      document.getElementById('s-fill').style.cssText = sfill(+a.value, +b.value);
+      return;
+    }
     if (e.target.id === 'c-min' || e.target.id === 'c-max') {
       const lo = e.target.id === 'c-min', v = +e.target.value;
       if (lo) C.min = Math.min(v, C.max); else C.max = Math.max(v, C.min);

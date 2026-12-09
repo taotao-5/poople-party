@@ -91,11 +91,11 @@ ${Object.keys(by).map(d => `<h2>${plural(+d, 'step')} from POOP (${plural(by[d].
 <h2>Playing with friends</h2>
 <p>On the <a href="/play">Play page</a>, enter a display name and create a lobby, then share the invite link or the four-letter lobby code. Up to 8 players get the same start word after a countdown. The host picks the game mode, time limits, rounds and whether undo is allowed. Once you finish or give up you can watch the other boards live.</p>
 <h2>Game modes</h2>
-<ul><li><b>Fastest wins:</b> the first player to reach POOP wins the round and scores 1 point.</li>
-<li><b>Fastest ranked:</b> everyone races to POOP. With n players, 1st scores n, 2nd scores n-1, and so on.</li>
-<li><b>Shortest wins:</b> the fewest words to reach POOP within the time limit scores 1 point. Ties all score.</li>
+<ul><li><b>Fastest:</b> everyone races to POOP. Reaching it sooner is better.</li>
+<li><b>Shortest:</b> reach POOP in the fewest words within the time limit.</li>
 <li><b>Golf:</b> your word count is added to your score each round. The lowest total wins.</li>
-<li><b>Fastest → Shortest:</b> the first to POOP wins, unless someone finishes with a shorter path in the bonus time.</li></ul>
+<li><b>Competitive:</b> the first to POOP wins, unless someone finishes with a shorter path in the bonus time.</li></ul>
+<p>Fastest and Shortest have two ways to score. <b>Ranked:</b> with n players, 1st scores n, 2nd scores n-1, and so on. <b>Winner-take-all:</b> the winner of the round scores 1 point.</p>
 <h2>Playing alone</h2>
 <p>The <a href="/daily">daily Poople</a> gives everyone the same word each day. The <a href="/dojo">Poople Dojo</a> has lessons from novice to master, drills, openings and endgames, and a graph of every valid word. <a href="/unlimited">Unlimited</a> gives you every word once with no repeats, and the <a href="/leaderboards">leaderboards</a> rank the top players. The <a href="/solve">Poople solver</a> shows the shortest lines for any word.</p>
 <h2>Tips</h2>

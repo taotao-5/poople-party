@@ -18,7 +18,7 @@ async function lobby(n, settings) {
   const cs = [await client()];
   cs[0].send({ t: 'create', name: 'A' });
   await cs[0].until(s => s.code);
-  cs[0].send({ t: 'settings', settings: { playerLimit: 4, mode: 'fastest', timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, ...settings } });
+  cs[0].send({ t: 'settings', settings: { playerLimit: 4, mode: 'fastest', scoring: 'wta', minSteps: 2, timeLimit: 60, bonusTime: 30, target: 5, rounds: 5, undo: true, ...settings } });
   for (let i = 1; i < n; i++) { const c = await client(); c.send({ t: 'join', name: 'ABCD'[i], code: cs[0].s.code }); await c.until(s => s.code); cs.push(c); }
   cs[0].send({ t: 'start' });
   for (const c of cs) await c.until(s => s.state === 'playing');
@@ -57,7 +57,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   close(cs);
 
   // ranked: n for first, n-1 for second, 0 for giving up; first to 0-200
-  cs = await lobby(3, { mode: 'ranked', target: 200 });
+  cs = await lobby(3, { mode: 'fastest', scoring: 'ranked', target: 200 });
   assert.strictEqual(cs[0].s.settings.target, 200);
   await play(cs[2]); await cs[0].until(s => s.players[2].status === 'finished');
   assert.strictEqual(cs[0].s.state, 'playing');
@@ -77,6 +77,21 @@ const close = cs => cs.forEach(c => c.ws.close());
   await cs[0].until(s => s.state === 'roundEnd');
   assert.deepStrictEqual(pts(cs[0]), [1, 1, 0]);
   assert.strictEqual(cs[0].s.players[2].status, 'gaveup');
+  close(cs);
+
+  // shortest ranked: players with the same length share a place and count as one player
+  cs = await lobby(4, { mode: 'shortest', scoring: 'ranked', target: 200 });
+  await play(cs[0]); await play(cs[1]); await play(cs[2], true); await play(cs[3], true);
+  await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(pts(cs[0]), [2, 2, 1, 1]);
+  for (const c of cs) await c.until(s => s.state === 'playing' && s.round === 2);
+  await play(cs[0]); await play(cs[1]); await play(cs[2], true); cs[3].send({ t: 'giveup' });
+  await cs[0].until(s => s.state === 'roundEnd' && s.round === 2);
+  assert.deepStrictEqual(pts(cs[0]), [3, 3, 2, 0]);
+  close(cs);
+  // the step range limits start words
+  cs = await lobby(1, { mode: 'golf', rounds: 1, minSteps: 9, maxSteps: 9 });
+  assert.strictEqual(solve(cs[0].s.startWord).length, 9);
   close(cs);
 
   // golf: length added; give up = 5 + optimal; game over after N rounds, lowest wins
@@ -112,7 +127,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   close(cs);
 
   // fts: nobody else finishes -> first gets 2
-  cs = await lobby(2, { mode: 'fts' });
+  cs = await lobby(2, { mode: 'competitive' });
   await play(cs[0]); await cs[1].until(s => s.first && s.endsAt);
   cs[1].send({ t: 'giveup' });
   await cs[0].until(s => s.state === 'roundEnd');
@@ -120,7 +135,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   close(cs);
 
   // fts: another finishes strictly shorter -> they get 1, first gets 0; equal length -> nothing
-  cs = await lobby(3, { mode: 'fts' });
+  cs = await lobby(3, { mode: 'competitive' });
   await play(cs[0], true); await cs[1].until(s => s.first);
   await play(cs[1]); await play(cs[2], true);
   await cs[0].until(s => s.state === 'roundEnd');
@@ -128,7 +143,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   close(cs);
 
   // fts: another finishes but not shorter -> first gets 1
-  cs = await lobby(2, { mode: 'fts' });
+  cs = await lobby(2, { mode: 'competitive' });
   await play(cs[0]); await cs[1].until(s => s.first); await play(cs[1]);
   await cs[0].until(s => s.state === 'roundEnd');
   assert.deepStrictEqual(pts(cs[0]), [1, 0]);
@@ -162,7 +177,7 @@ const close = cs => cs.forEach(c => c.ws.close());
   close([cs[0], lc]);
 
   // reconnect: a dropped player keeps seat, score and path if they resume within the grace period
-  cs = await lobby(2, { mode: 'ranked', target: 200 });
+  cs = await lobby(2, { mode: 'fastest', scoring: 'ranked', target: 200 });
   const w1 = solve(cs[1].s.startWord, true)[0];
   cs[1].send({ t: 'word', word: w1, n: 1 }); await cs[1].until(s => s.seq === 1);
   const sess = cs[1].session, pid = cs[1].s.you;
@@ -257,7 +272,7 @@ const close = cs => cs.forEach(c => c.ws.close());
     a.send({ t: 'create', name: ' ', auth: 'test:u1', bid: 'aaaaaaaa1' }); await a.until(s => s.code);
     assert.deepStrictEqual([a.me().name, a.me().acct, a.me().user], ['Alicia', true, undefined]);
     assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends[0].lobby, { private: true });
-    a.send({ t: 'settings', settings: { ...a.s.settings, public: true, target: 1 } }); await a.until(s => s.settings.public);
+    a.send({ t: 'settings', settings: { ...a.s.settings, public: true, scoring: 'wta', target: 1 } }); await a.until(s => s.settings.public);
     assert.deepStrictEqual((await api('u2', 'GET', 'friends')).friends[0].lobby, { code: a.s.code, full: false });
     // Signed-in display names: free to choose, filtered, numbered apart from other signed-in players, username shown alongside.
     const rude = await client(); rude.send({ t: 'join', name: 'sh1t', code: a.s.code, auth: 'test:u2' }); await sleep(80); assert.strictEqual(rude.error, 'That name is not allowed');
@@ -334,12 +349,16 @@ const close = cs => cs.forEach(c => c.ws.close());
     const h = await client(); h.send({ t: 'create', name: 'Host' }); await h.until(s => s.code);
     assert.strictEqual(h.s.settings.target, 5);
     const j = async n => { const c = await client(); c.send({ t: 'join', name: n, code: h.s.code }); await c.until(s => s.code); return c; };
-    const p2 = await j('Two'); await h.until(s => s.players.length === 2); assert.strictEqual(h.s.settings.target, 5);
-    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'ranked' } }); await h.until(s => s.settings.mode === 'ranked'); assert.strictEqual(h.s.settings.target, 10);
+    const p2 = await j('Two'); await h.until(s => s.players.length === 2);
+    // a new lobby is Fastest with ranked scoring, steps 3 to 11; the old mode names still work
+    assert.strictEqual(h.s.settings.scoring, 'ranked'); assert.strictEqual(h.s.settings.minSteps, 3); assert.strictEqual(h.s.settings.maxSteps, 11); assert.strictEqual(h.s.settings.target, 10);
+    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'fts' } }); await h.until(s => s.settings.mode === 'competitive'); assert.strictEqual(h.s.settings.target, 5);
+    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'ranked' } }); await h.until(s => s.settings.mode === 'fastest' && s.settings.scoring === 'ranked'); assert.strictEqual(h.s.settings.target, 10);
+    h.send({ t: 'settings', settings: { ...h.s.settings, minSteps: 9, maxSteps: 4 } }); await h.until(s => s.settings.minSteps === 9); assert.strictEqual(h.s.settings.maxSteps, 9);
     const p3 = await j('Three'); await h.until(s => s.players.length === 3); assert.strictEqual(h.s.settings.target, 15);
     p3.send({ t: 'leave' }); await h.until(s => s.players.length === 2); assert.strictEqual(h.s.settings.target, 10);
-    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'fastest' } }); await h.until(s => s.settings.mode === 'fastest'); assert.strictEqual(h.s.settings.target, 5);
-    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'ranked' } }); await h.until(s => s.settings.mode === 'ranked'); assert.strictEqual(h.s.settings.target, 10);
+    h.send({ t: 'settings', settings: { ...h.s.settings, scoring: 'wta' } }); await h.until(s => s.settings.scoring === 'wta'); assert.strictEqual(h.s.settings.target, 5);
+    h.send({ t: 'settings', settings: { ...h.s.settings, mode: 'shortest', scoring: 'ranked' } }); await h.until(s => s.settings.scoring === 'ranked'); assert.strictEqual(h.s.settings.target, 10);
     h.send({ t: 'settings', settings: { ...h.s.settings, undo: false } }); await h.until(s => !s.settings.undo); assert.strictEqual(h.s.settings.target, 10);
     h.send({ t: 'settings', settings: { ...h.s.settings, target: 7 } }); await h.until(s => s.settings.target === 7);
     const p4 = await j('Four'); await h.until(s => s.players.length === 3); assert.strictEqual(h.s.settings.target, 7);
@@ -454,7 +473,7 @@ const close = cs => cs.forEach(c => c.ws.close());
     // with the filter on, no round starts on a filtered word and the shortest line shown is clean and no longer
     const f = await client(); f.send({ t: 'create', name: 'Filt', filter: true }); await f.until(s => s.code);
     assert.strictEqual(f.s.filter, true);
-    f.send({ t: 'settings', settings: { rounds: 12, mode: 'fastest', timeLimit: 5, target: 100 } }); await f.until(s => s.settings.rounds === 12);
+    f.send({ t: 'settings', settings: { rounds: 12, mode: 'fastest', scoring: 'wta', timeLimit: 5, target: 100 } }); await f.until(s => s.settings.rounds === 12);
     f.send({ t: 'start' });
     for (let r = 1; r <= 12; r++) {
       await f.until(s => s.state === 'playing' && s.round === r);
