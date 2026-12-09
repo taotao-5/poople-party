@@ -32,8 +32,18 @@
     const cleanPath = w => { const p = [w]; while (p[p.length - 1] !== TARGET) p.push(closer(p[p.length - 1]).find(clean)); return p; };
     // Semi-random: the "middle" of a word is every word on its shortest lines after the start and before the
     // last two words ahead of POOP. Two starts are similar when most of the smaller middle is in the other,
-    // so a shared ending or root alone never counts.
-    const midMemo = new Map();
+    // so a shared ending or root alone never counts. A start 3 steps or fewer from POOP has no middle, so
+    // its whole line (every word after the start and before POOP) is compared instead.
+    const SHORT = 3;
+    const midMemo = new Map(), lineMemo = new Map();
+    const line = w => {
+      let s = lineMemo.get(w);
+      if (!s) { s = new Set(); for (const c of closer(w)) if (c !== TARGET) { s.add(c); for (const x of line(c)) s.add(x); } lineMemo.set(w, s); }
+      return s;
+    };
+    const part = w => (DIST.get(w) <= SHORT ? line(w) : mid(w));
+    // Two short starts with exactly the same lines (JUMP and HUMP) never follow each other.
+    const same = (a, b) => { if (a === b) return true; if (DIST.get(a) > SHORT || DIST.get(b) > SHORT) return false; const A = line(a), B = line(b); if (A.size !== B.size) return false; for (const x of A) if (!B.has(x)) return false; return true; };
     const mid = w => {
       let s = midMemo.get(w);
       if (!s) { s = new Set(); for (const c of closer(w)) if (DIST.get(c) >= 3) { s.add(c); for (const x of mid(c)) s.add(x); } midMemo.set(w, s); }
@@ -41,7 +51,7 @@
     };
     const similar = (a, b) => {
       if (a === b) return true;
-      let A = mid(a), B = mid(b);
+      let A = part(a), B = part(b);
       if (A.size > B.size) [A, B] = [B, A];
       if (!A.size) return false;
       let n = 0; for (const x of A) if (B.has(x)) n++;
@@ -51,7 +61,11 @@
     // One start from pool, avoiding lines like the last few given. recent is updated in place.
     function pick(pool, recent, trueRandom) {
       let w = pool[Math.floor(Math.random() * pool.length)];
-      if (!trueRandom) for (let i = 0; i < TRIES && !fresh(w, recent); i++) w = pool[Math.floor(Math.random() * pool.length)];
+      if (!trueRandom) {
+        for (let i = 0; i < TRIES && !fresh(w, recent); i++) w = pool[Math.floor(Math.random() * pool.length)];
+        const last = recent[recent.length - 1];
+        if (last && same(w, last)) { const rest = pool.filter(x => !same(x, last)); if (rest.length) w = rest[Math.floor(Math.random() * rest.length)]; }
+      }
       recent.push(w); while (recent.length > RECENT) recent.shift();
       return w;
     }
@@ -61,7 +75,11 @@
       if (trueRandom) return q;
       for (let i = 1; i < q.length; i++) {
         const recent = q.slice(Math.max(0, i - RECENT), i);
-        for (let j = i; j < Math.min(q.length, i + TRIES); j++) if (fresh(q[j], recent)) { [q[i], q[j]] = [q[j], q[i]]; break; }
+        let j = i;
+        while (j < Math.min(q.length, i + TRIES) && !fresh(q[j], recent)) j++;
+        // Nothing fresh nearby: at least never put two identical short lines next to each other.
+        if (j === Math.min(q.length, i + TRIES)) { j = i; while (j < q.length && same(q[j], q[i - 1])) j++; }
+        if (j < q.length && j !== i) [q[i], q[j]] = [q[j], q[i]];
       }
       return q;
     }
