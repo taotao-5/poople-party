@@ -36,6 +36,15 @@ pcall(function()
 	local w = game:GetService("TextChatService"):WaitForChild("ChatWindowConfiguration", 5)
 	w.VerticalAlignment = Enum.VerticalAlignment.Bottom
 end)
+-- Chat starts closed so it never covers the menu; the chat button in the top bar opens it.
+task.spawn(function()
+	for _ = 1, 20 do
+		if pcall(StarterGui.SetCore, StarterGui, "ChatActive", false) then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
 local gui = UI.new("ScreenGui", { Name = "Poople", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = me:WaitForChild("PlayerGui") })
 local scale = UI.new("UIScale", {})
 local root = UI.new("Frame", { BackgroundColor3 = C.bg, BorderSizePixel = 0, Parent = gui }, { scale })
