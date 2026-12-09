@@ -38,10 +38,9 @@ pcall(function()
 end)
 -- Chat starts closed so it never covers the menu; the chat button in the top bar opens it.
 task.spawn(function()
+	-- Roblox opens chat by itself shortly after joining, so one call is not enough.
 	for _ = 1, 20 do
-		if pcall(StarterGui.SetCore, StarterGui, "ChatActive", false) then
-			break
-		end
+		pcall(StarterGui.SetCore, StarterGui, "ChatActive", false)
 		task.wait(0.5)
 	end
 end)
