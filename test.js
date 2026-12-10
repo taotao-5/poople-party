@@ -387,6 +387,21 @@ const close = cs => cs.forEach(c => c.ws.close());
     // everything green is exactly the cap
     const W = new Set((await (await fetch(`http://localhost:${PORT}/words.txt`)).text()).split(/\s+/)), dist = new Map([['POOP', 0]]), q = ['POOP'];
     for (let h = 0; h < q.length; h++) for (let i = 0; i < 4; i++) for (let c = 65; c < 91; c++) { const y = q[h].slice(0, i) + String.fromCharCode(c) + q[h].slice(i + 1); if (W.has(y) && !dist.has(y)) { dist.set(y, dist.get(q[h]) + 1); q.push(y); } }
+    // progress merge: the further-along side wins field by field, and nothing changes when the cloud adds nothing
+    {
+      const L = { st: { a: { AAAA: 'y', BBBB: 'g' } }, unl: { done: '1010', cycles: 1 }, fav: { BOOK: [2, 5] }, rnd: { a: true }, v: 3 };
+      const Cl = { st: { a: { AAAA: 'g', BBBB: 'r', CCCC: 'r' }, b: { DDDD: 'y' } }, unl: { done: '0110', cycles: 1 }, fav: { BOOK: [3, 4], LOOK: [1, 1] }, rnd: { a: false }, hideLong: true };
+      const M = SCORE.mergeDojo(JSON.stringify(L), JSON.stringify(Cl));
+      assert.deepStrictEqual(M.st, { a: { AAAA: 'g', BBBB: 'g', CCCC: 'r' }, b: { DDDD: 'y' } });
+      assert.deepStrictEqual(M.unl, { done: '1110', cycles: 1 }); assert.deepStrictEqual(M.fav, { BOOK: [3, 5], LOOK: [1, 1] });
+      assert.deepStrictEqual(M.rnd, { a: true }); assert.strictEqual(M.hideLong, true);
+      assert.strictEqual(JSON.stringify(SCORE.mergeDojo(M, Cl)), JSON.stringify(M)); assert.strictEqual(JSON.stringify(SCORE.mergeDojo(L, {})), JSON.stringify(L));
+      assert.deepStrictEqual(SCORE.mergeDojo({ unl: { done: '1111', cycles: 0 } }, { unl: { done: '0000', cycles: 2 } }).unl, { done: '0000', cycles: 2 });
+      assert.deepStrictEqual(SCORE.mergeDojo({ unl: { done: '1100', cycles: 0 } }, { unl: { done: '0011', cycles: 0 } }).unl, { done: '0000', cycles: 1 });
+      assert.deepStrictEqual(SCORE.mergeDojo('', Cl).st, Cl.st); assert.deepStrictEqual(SCORE.mergeDojo('not json', null), {});
+      assert.deepStrictEqual(SCORE.mergeDaily({ day: 3, path: ['A', 'B'], done: false, streak: 1, last: 2, max: 4, played: 9 }, { day: 3, path: ['A', 'C', 'D'], done: true, streak: 6, last: 3, max: 6, played: 7 }), { day: 3, path: ['A', 'C', 'D'], done: true, streak: 6, last: 3, max: 6, played: 9 });
+      const dl = { day: 4, path: ['A'], done: false, streak: 2, last: 3 }; assert.strictEqual(JSON.stringify(SCORE.mergeDaily(dl, { day: 3, path: ['A', 'B'], done: true, streak: 1, last: 3 })), JSON.stringify(dl));
+    }
     const T = SCORE.xpTable(dj, dist);
     assert.strictEqual(SCORE.dojoXp(T, Object.fromEntries(Object.keys(T.sets).map(k => [k, Object.fromEntries(T.sets[k].map(w => [w, 'g']))]))), 1000);
     assert.strictEqual(SCORE.dojoXp(T, Object.fromEntries(Object.keys(T.sets).map(k => [k, Object.fromEntries(T.sets[k].map(w => [w, 'y']))]))), 500);

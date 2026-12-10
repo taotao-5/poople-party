@@ -36,23 +36,29 @@ window.PA = (() => {
     return j;
   }
 
-  // Progress sync: the copy saved last wins. Signing in on a device takes the account's copy if it has one.
+  // Progress sync: whenever the account's copy is fetched, this browser keeps the further-along of the two,
+  // field by field (SCORE.mergeDojo / mergeDaily), and sends the result back if the account was behind.
   let pushTimer = 0;
+  const MERGE = { dojo: (a, b) => SCORE.mergeDojo(a, b), daily: (a, b) => SCORE.mergeDaily(a, b) };
   const local = () => Object.fromEntries(Object.keys(SYNC).map(k => [k, localStorage.getItem(SYNC[k]) || '']));
+  const norm = s => { try { return JSON.stringify(JSON.parse(s)); } catch { return ''; } };
   async function push() {
     clearTimeout(pushTimer); pushTimer = 0;
     if (!signedIn) return;
     try { const r = await api('PUT', 'data', local()); localStorage.setItem('poople-sync', r.ts); } catch {}
   }
   function pull(d) {
-    const mine = local(), synced = Number(localStorage.getItem('poople-sync')) || 0;
+    const mine = local();
     if (!d || !d.ts) return push();
-    // Also push when this browser holds progress the account lacks, or the account has no scores worked out yet.
-    if (d.ts <= synced) { if (localStorage.getItem('poople-dirty') || Object.keys(SYNC).some(k => mine[k] && mine[k] !== (d[k] || '')) || (mine.dojo && !me.xp && !me.unl)) push(); return; }
     localStorage.setItem('poople-sync', d.ts);
-    let changed = false;
-    for (const k of Object.keys(SYNC)) if (d[k] && d[k] !== mine[k]) { localStorage.setItem(SYNC[k], d[k]); changed = true; }
-    if (changed) location.reload();
+    let took = false, ahead = !!localStorage.getItem('poople-dirty') || (mine.dojo && !me.xp && !me.unl);
+    for (const k of Object.keys(SYNC)) {
+      const both = JSON.stringify(MERGE[k](mine[k], d[k] || ''));
+      if (both !== '{}' && both !== norm(mine[k])) { localStorage.setItem(SYNC[k], both); took = true; }
+      if (mine[k] && JSON.stringify(MERGE[k](d[k] || '', mine[k])) !== norm(d[k] || '{}')) ahead = true;
+    }
+    if (took) { if (ahead) localStorage.setItem('poople-dirty', '1'); return location.reload(); }
+    if (ahead) { localStorage.removeItem('poople-dirty'); push(); }
   }
   function changed() {
     if (!signedIn) return;
