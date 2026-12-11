@@ -417,6 +417,9 @@ const close = cs => cs.forEach(c => c.ws.close());
     // gold stays after a reset of local progress
     await put('lb2', { st: {} });
     assert.strictEqual((await api(null, 'GET', 'profile/golden')).gold, true);
+    // golden tiles: a setting only a golden account can turn on
+    assert.deepStrictEqual((await api('lb2', 'PUT', 'settings', { gt: true, cb: true })).set, { cb: true, gt: true });
+    assert.deepStrictEqual((await api('ngold', 'PUT', 'settings', { gt: true, cb: true })).set, { cb: true }); await api('lb2', 'PUT', 'settings', {});
     // golden name shows in a lobby
     const g = await client(); g.send({ t: 'create', name: '', auth: 'test:lb2' }); await g.until(s => s.code);
     assert.strictEqual(g.s.players[0].gold, true);

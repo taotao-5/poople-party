@@ -10,7 +10,7 @@ const STAT_KEYS = ['games', 'wins', 'rounds', 'solved', 'perfect', 'firsts', 'wo
 const BOARDS = { dojo: 'xp', unlimited: 'unl', party: 'ps' }, BOARD_SIZE = 100;
 const MAX_FRIENDS = 50, MAX_DATA = 400000;
 // Account settings: on/off switches chosen in the Settings tab. They follow the account to every device.
-const SETTING_KEYS = ['random', 'filter', 'kb', 'calm', 'cb', 'hideStats', 'noInvites', 'keepLobby'];
+const SETTING_KEYS = ['random', 'filter', 'kb', 'calm', 'cb', 'gt', 'hideStats', 'noInvites', 'keepLobby'];
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const DAY = 864e5;
 
@@ -283,7 +283,7 @@ module.exports = function ({ lobbyOf, online, DIST, starts, live, closeLobby, ki
       if (url === '/api/settings' && m === 'PUT') {
         const set = Object.fromEntries(SETTING_KEYS.filter(k => body[k] === true).map(k => [k, true]));
         await account(uid);
-        await store.txn(async t => { const u = await t.get('users', uid); u.set = set; t.set('users', uid, u); });
+        await store.txn(async t => { const u = await t.get('users', uid); if (!u.gold) delete set.gt; u.set = set; t.set('users', uid, u); });
         return out(200, { set });
       }
       if (url === '/api/friends' && m === 'GET') return out(200, await friends(uid));

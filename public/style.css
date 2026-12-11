@@ -369,6 +369,9 @@ html[data-theme=dark] .input { background: var(--surface); color: var(--text); }
 html[data-theme=dark] .astat span, html[data-theme=dark] .ahint, html[data-theme=dark] .aon, html[data-theme=dark] .privlink { color: #a0a0a8; }
 /* Colour-blind tiles: blue instead of brown for letters already in place. */
 html.cb { --hit: #1769c9; --hit-edge: #0f4f9c; }
+/* Golden tiles, unlocked with the golden username; they take the place of colour-blind blue when both are on. */
+html.gt { --hit: #c8930a; --hit-edge: #e0b030; }
+html.gt .tile.hit { box-shadow: 0 0 8px rgba(255, 205, 60, .55); text-shadow: 0 1px 1px rgba(90, 60, 0, .6); }
 html.calm *, html.calm *::before, html.calm *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 #acct { display: flex; gap: 8px; align-items: center; }
 .ibtn { width: 36px; height: 36px; padding: 0 !important; }

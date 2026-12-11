@@ -125,6 +125,7 @@ window.PA = (() => {
     ['kb', 'On-screen keyboard', 'Show a built-in keyboard under the board instead of your device\'s keyboard.'],
     ['calm', 'Reduced animations', 'Turn off shakes, fades and other motion.'],
     ['cb', 'Colour-blind tiles', 'Letters already in place are blue instead of brown.'],
+    ['gt', 'Golden tiles', 'Letters already in place are gold instead of brown, in games and on the home logo. Unlocked with the golden username.'],
     ['hideStats', 'Hide my stats', 'Friends and other players cannot see your multiplayer stats.'],
     ['noInvites', 'Turn off lobby invites', 'Friends cannot send you lobby invites.'],
     ['keepLobby', 'Remember my lobby settings', 'Lobbies you create start with the settings you used last.'],
@@ -190,7 +191,7 @@ window.PA = (() => {
         <h3>Your friends (${f.friends.length})</h3>
         ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b${x.gold ? ' class="gold"' : ''}>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span>${x.stats ? `<div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div>` : ''}</div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
     } else if (tab === 'admin') body = adminBody(msg);
-    else if (tab === 'settings') body = `<h2>Settings</h2>${SETTINGS.map(([k, t, d]) => `<label class="aset"><div><b>${t}</b><span>${d}</span></div><input type="checkbox" data-set="${k}" ${PS.get(k) ? 'checked' : ''}></label>`).join('')}
+    else if (tab === 'settings') body = `<h2>Settings</h2>${SETTINGS.filter(([k]) => k !== 'gt' || isGold()).map(([k, t, d]) => `<label class="aset"><div><b>${t}</b><span>${d}</span></div><input type="checkbox" data-set="${k}" ${PS.get(k) ? 'checked' : ''}></label>`).join('')}
       <p class="ahint">Saved to your account and used on every device you sign in on.</p>`;
     else body = `<h2>${gname()}</h2>${scores()}${stats(me.stats)}${favs()}
       <a class="ahint" href="/leaderboards">See the leaderboards</a>

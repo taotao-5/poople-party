@@ -1,6 +1,6 @@
 // Light/dark mode and the on/off settings. Loaded in <head> so the theme is applied before the page paints.
 window.PS = (() => {
-  const KEYS = ['random', 'filter', 'kb', 'calm', 'cb', 'hideStats', 'noInvites', 'keepLobby'];
+  const KEYS = ['random', 'filter', 'kb', 'calm', 'cb', 'gt', 'hideStats', 'noInvites', 'keepLobby'];
   const root = document.documentElement;
   // The game page ships plain text for search engines inside #app; keep it unseen until the game draws over it.
   root.classList.add('boot'); setTimeout(() => root.classList.remove('boot'), 4000);
@@ -13,7 +13,7 @@ window.PS = (() => {
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
   function apply() {
     root.dataset.theme = theme();
-    root.classList.toggle('cb', !!set.cb); root.classList.toggle('calm', !!set.calm);
+    root.classList.toggle('cb', !!set.cb); root.classList.toggle('gt', !!set.gt); root.classList.toggle('calm', !!set.calm);
     const m = document.querySelector('meta[name=theme-color]');
     if (m) m.content = theme() === 'dark' ? '#17171a' : '#7a4524';
   }
