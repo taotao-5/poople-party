@@ -3,7 +3,7 @@
   const TARGET = 'POOP';
   const COLORS = { BOOP: '#e6194b', COOP: '#f58231', GOOP: '#3cb44b', HOOP: '#4363d8', LOOP: '#911eb4', PLOP: '#42d4f4', POMP: '#f032e6', POOF: '#a9d62f', POOL: '#469990', POOR: '#e0b800', PROP: '#000075' };
   const TIE3 = '#9a9aa0', OFF = '#d6d6dc', BROWN = '#7a4524';
-  const st = { fam: '', hideIso: false, hideOff: false, labels: 'auto', color: 'family', size: 'deg', max: 11, ties: false, q: '', cam: null };
+  const st = { fam: '', hideIso: false, hideOff: false, labels: 'auto', color: 'family', size: 'lines', max: 11, ties: false, q: '', cam: null };
   let data = null, env = null, N = [], E = [], byWord = new Map(), cv = null, ctx = null, hover = null, raf = 0, pathSet = null, pathEdges = null, ro = null;
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b) => { const x = rgb(a), y = rgb(b); return `rgb(${x.map((v, i) => Math.round((v + y[i]) / 2)).join(',')})`; };
@@ -32,7 +32,7 @@
   function resize() { for (const n of data.info.values()) n.r = st.size === 'lines' ? n.rl : n.rd; }
   // Nodes and links of the chosen view, after the visibility options.
   function build(fit) {
-    const src = st.fam && data.fams[st.fam], ids = src ? src.i : data.words.map((_, i) => i), pos = src ? src.p : data.all;
+    const src = st.fam && data.fams[st.fam], ids = src ? src.i : data.words.map((_, i) => i), L = st.size === 'lines', pos = src ? (L && src.pl) || src.p : (L && data.allL) || data.all; // each dot size has its own layout
     N = []; byWord = new Map();
     ids.forEach((id, k) => {
       const n = data.info.get(data.words[id]);
@@ -132,7 +132,7 @@
     const groups = Object.entries(env.endgames).map(([g, G]) => `<optgroup label="${g} families">${Object.entries(G.families).map(([k, f]) => opt(f.root, g === 'NP' ? `${k} (${f.root})` : k, st.fam)).join('')}</optgroup>`).join('');
     return `<h3>View</h3>
       <label class="gfield">Family<select id="g-fam" class="input">${opt('', 'All words', st.fam)}${groups}</select></label>
-      <label class="gfield">Size by<select id="g-size" class="input">${opt('deg', 'Total connections', st.size)}${opt('lines', 'Total lines', st.size)}</select></label>
+      <label class="gfield">Size by<select id="g-size" class="input">${opt('lines', 'Total lines', st.size)}${opt('deg', 'Total connections', st.size)}</select></label>
       <label class="gfield">Colour by<select id="g-color" class="input">${opt('family', 'Family', st.color)}${opt('steps', 'Steps from POOP', st.color)}</select></label>
       <label class="gfield">Word labels<select id="g-labels" class="input">${opt('auto', 'Automatic', st.labels)}${opt('all', 'All', st.labels)}${opt('none', 'None', st.labels)}</select></label>
       <label class="gfield"><span>Within <b id="g-maxv">${st.max}</b> steps of POOP</span><input type="range" id="g-max" min="1" max="11" value="${st.max}"></label>
@@ -149,7 +149,7 @@
     sideEl.onchange = sideEl.oninput = e => {
       const t = e.target; e.stopPropagation();
       if (t.id === 'g-fam') { st.fam = t.value; build(true); }
-      else if (t.id === 'g-size') { st.size = t.value; resize(); N.sort((a, b) => a.n.r - b.n.r); draw(); }
+      else if (t.id === 'g-size') { st.size = t.value; resize(); build(true); }
       else if (t.id === 'g-color') { st.color = t.value; document.getElementById('g-legend').innerHTML = legend(); draw(); }
       else if (t.id === 'g-labels') { st.labels = t.value; draw(); }
       else if (t.id === 'g-max') { st.max = +t.value; document.getElementById('g-maxv').textContent = st.max; build(false); }
@@ -182,7 +182,7 @@
     };
     cv.onpointerleave = () => { if (hover) { hover = null; tip(); draw(); } };
     if (ro) ro.disconnect();
-    ro = new ResizeObserver(() => { const z = cv.clientWidth + 'x' + cv.clientHeight; if (z !== st.size) { st.size = z; fitView(); } draw(); }); ro.observe(cv);
+    ro = new ResizeObserver(() => { const z = cv.clientWidth + 'x' + cv.clientHeight; if (z !== st.dim) { st.dim = z; fitView(); } draw(); }); ro.observe(cv);
   }
 
   addEventListener('poople-settings', () => { if (cv && cv.isConnected) draw(); });
