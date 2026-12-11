@@ -45,10 +45,18 @@ window.PA = (() => {
   async function push() {
     clearTimeout(pushTimer); pushTimer = 0;
     if (!signedIn) return;
-    try { const r = await api('PUT', 'data', local()); localStorage.setItem('poople-sync', r.ts); } catch {}
+    try { const r = await api('PUT', 'data', { ...local(), epoch: epochs()[me.uid] || 0 }); localStorage.setItem('poople-sync', r.ts); } catch {}
   }
+  // An account's progress can be replaced on the server (its epoch goes up). A browser that has not seen that epoch
+  // takes the account's copy as it is, once, instead of merging; the server refuses saves from an older epoch.
+  const epochs = () => { try { return JSON.parse(localStorage.getItem('poople-epoch')) || {}; } catch { return {}; } };
   function pull(d) {
-    const mine = local();
+    const mine = local(), seen = epochs();
+    if (d && (d.epoch || 0) > (seen[me.uid] || 0)) {
+      for (const k of Object.keys(SYNC)) { if (d[k]) localStorage.setItem(SYNC[k], d[k]); else localStorage.removeItem(SYNC[k]); }
+      seen[me.uid] = d.epoch; localStorage.setItem('poople-epoch', JSON.stringify(seen)); localStorage.removeItem('poople-dirty');
+      return location.reload();
+    }
     if (!d || !d.ts) return push();
     localStorage.setItem('poople-sync', d.ts);
     let took = false, ahead = !!localStorage.getItem('poople-dirty') || (mine.dojo && !me.xp && !me.unl);

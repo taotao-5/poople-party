@@ -278,6 +278,7 @@ const close = cs => cs.forEach(c => c.ws.close());
     assert.strictEqual((await api('u1', 'PUT', 'data', {})).status, 400);
     const put = await api('u1', 'PUT', 'data', { dojo: '{"x":1}' }); assert.ok(put.ts);
     await api('u1', 'PUT', 'data', { daily: '{"d":2}' });
+    assert.strictEqual((await api('u1', 'PUT', 'data', { daily: '{"d":3}', epoch: 1 })).status, 409); // a save from another epoch is refused
     me = await api('u1', 'GET', 'me'); assert.deepStrictEqual([me.data.dojo, me.data.daily], ['{"x":1}', '{"d":2}']);
     // friends: request by username, accept, invite link, remove
     assert.strictEqual((await api('u1', 'POST', 'friends', { username: 'nobody' })).status, 404);

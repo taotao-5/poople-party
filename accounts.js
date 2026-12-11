@@ -274,6 +274,7 @@ module.exports = function ({ lobbyOf, online, DIST, starts, live, closeLobby, ki
         await store.txn(async t => {
           // Firestore needs every read in a transaction to come before its first write.
           const d = (await t.get('userdata', uid)) || {}, u = sc && await t.get('users', uid);
+          if ((d.epoch || 0) !== (Number(body.epoch) || 0)) throw fail(409, 'This progress was replaced; reload the page');
           if (dojo != null) d.dojo = dojo; if (daily != null) d.daily = daily; d.ts = ts; t.set('userdata', uid, d);
           // Gold is kept once earned.
           if (u && (u.xp !== sc.xp || u.unl !== sc.unl || (sc.gold && !u.gold))) { u.xp = sc.xp; u.unl = sc.unl; if (sc.gold) u.gold = true; t.set('users', uid, u); }
