@@ -474,6 +474,8 @@ const close = cs => cs.forEach(c => c.ws.close());
     // short lines are compared whole: JUMP and HUMP have the same line, and never follow each other
     assert.ok(K.similar('JUMP', 'HUMP')); assert.ok(!K.similar('JUMP', 'BOOK'));
     for (let i = 0; i < 300; i++) { const rec = ['JUMP']; assert.notStrictEqual(K.pick(['HUMP', 'JUMP', 'ARMS'], rec), 'HUMP'); }
+    // a start on another start's shortest lines is similar to it, whichever comes first
+    assert.ok(K.similar('CEDE', 'COME')); assert.ok(K.similar('COME', 'CEDE'));
     // a shared ending alone is never "similar" for longer lines
     const d5 = starts.filter(w => D.get(w) === 5), e = d5.find(w => d5.some(x => x !== w && [...K.bigames(w)].some(b => K.bigames(x).has(b)) && !K.similar(w, x)));
     assert.ok(e, 'two five-step words sharing an ending can follow each other');

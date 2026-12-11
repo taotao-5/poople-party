@@ -33,7 +33,8 @@
     // Semi-random: the "middle" of a word is every word on its shortest lines after the start and before the
     // last two words ahead of POOP. Two starts are similar when most of the smaller middle is in the other,
     // so a shared ending or root alone never counts. A start 3 steps or fewer from POOP has no middle, so
-    // its whole line (every word after the start and before POOP) is compared instead.
+    // its whole line (every word after the start and before POOP) is compared instead. A start that lies on
+    // another's shortest lines is always similar to it.
     const SHORT = 3;
     const midMemo = new Map(), lineMemo = new Map();
     const line = w => {
@@ -49,9 +50,15 @@
       if (!s) { s = new Set(); for (const c of closer(w)) if (DIST.get(c) >= 3) { s.add(c); for (const x of mid(c)) s.add(x); } midMemo.set(w, s); }
       return s;
     };
+    const bodyMemo = new Map();
+    const body = w => { let s = bodyMemo.get(w); if (!s) { s = new Set([...line(w)].filter(x => DIST.get(x) >= 2)); bodyMemo.set(w, s); } return s; };
     const similar = (a, b) => {
       if (a === b) return true;
-      let A = part(a), B = part(b);
+      // One start sits on the other's shortest lines (CEDE goes through COME).
+      if (line(a).has(b) || line(b).has(a)) return true;
+      const sa = DIST.get(a) <= SHORT, sb = DIST.get(b) <= SHORT;
+      // A short start against a long one: both whole lines, less the last word before POOP.
+      let A = sa === sb ? part(a) : body(a), B = sa === sb ? part(b) : body(b);
       if (A.size > B.size) [A, B] = [B, A];
       if (!A.size) return false;
       let n = 0; for (const x of A) if (B.has(x)) n++;
