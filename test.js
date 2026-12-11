@@ -121,6 +121,29 @@ const close = cs => cs.forEach(c => c.ws.close());
   close(cs);
   close(cs);
 
+  // spectators (and only spectators) see what the players still in the round are typing
+  cs = await lobby(3, { scoring: 'ranked' });
+  cs[2].send({ t: 'giveup' }); await cs[2].until(s => s.players[2].status === 'gaveup');
+  cs[1].send({ t: 'typing', s: 'ab' }); cs[1].send({ t: 'typing', s: 'toolong' });
+  cs[0].send({ t: 'word', word: solve(cs[0].s.startWord)[0] });
+  await cs[2].until(s => s.players[0].path && s.players[0].path.length === 2);
+  await cs[0].until(s => s.players[0].path.length === 2);
+  assert.strictEqual(cs[2].s.players[1].typing, 'AB');
+  assert.strictEqual(cs[0].s.players[1].typing, undefined);
+  assert.strictEqual(cs[1].s.players[1].typing, undefined);
+  close(cs);
+  // a round ended by someone else's finish is "unfinished", not "gave up"
+  cs = await lobby(2);
+  await play(cs[0]); await cs[1].until(s => s.state === 'roundEnd');
+  assert.strictEqual(cs[1].s.players[1].status, 'unfinished');
+  close(cs);
+  // running out of time is "timeout", giving up stays "gaveup"
+  cs = await lobby(2, { mode: 'shortest', timeLimit: 5 });
+  cs[1].send({ t: 'giveup' });
+  await sleep(Math.max(0, cs[0].s.endsAt - Date.now() - 1000)); await cs[0].until(s => s.state === 'roundEnd');
+  assert.deepStrictEqual(cs[0].s.players.map(p => p.status), ['timeout', 'gaveup']);
+  close(cs);
+
   // golf time limit: unfinished players are treated as gave up
   cs = await lobby(1, { mode: 'golf', timeLimit: 5 });
   assert.ok(cs[0].s.endsAt);

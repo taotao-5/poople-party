@@ -62,7 +62,7 @@
   try { session = JSON.parse(sessionStorage.getItem('poople-session')); } catch {}
   const saveSession = v => { session = v; if (v) sessionStorage.setItem('poople-session', JSON.stringify(v)); else sessionStorage.removeItem('poople-session'); };
   // Words entered locally that the server has not confirmed yet, so typing never waits on the network.
-  let opt = null, sentSeq = 0, WORDS = null;
+  let opt = null, sentSeq = 0, sentTyped = '', WORDS = null;
   fetch('/words.txt').then(r => r.text()).then(t => { WORDS = new Set(t.split(/\s+/)); buildGraph(); openDojo(); openDaily(); }).catch(() => {});
   // Practice: solo, runs entirely in the browser. Sets come from dojo.json; progress is kept in localStorage.
   let P = null, NEXT = null, DIST = null, STARTS = [], TREE = null, CTREE = null, EG = null;
@@ -595,6 +595,7 @@
         S = m; render();
       } else if (m.t === 'session') { saveSession({ code: m.code, token: m.token }); linkCode = ''; setUrl(m.code); }
       else if (m.t === 'chat') { addChat(m.entries); }
+      else if (m.t === 'typing') { const q = S && S.players.find(p => p.id === m.id); if (q) { q.typing = m.s; render(); } }
       else if (m.t === 'hint') { hint = m.path ? m : null; render(); }
       else if (m.t === 'invited') PA.invited(m);
       else if (m.t === 'error') { error = m.msg; saveSession(null); sock.close(); }
@@ -646,10 +647,11 @@
     const act = S.players.filter(p => !p.waiting).sort((a, b) => (golf() ? a.score - b.score : b.score - a.score));
     return [act, S.players.filter(p => p.waiting)];
   }
+  const ENDED = { gaveup: '🏳️ Gave up', timeout: '⏱️ Out of time', unfinished: 'Did not finish' };
   function statusText(p) {
     if (p.offline) return 'Disconnected';
     if (p.waiting) return 'Joins next round';
-    if (p.status === 'gaveup') return '🏳️ Gave up';
+    if (ENDED[p.status]) return ENDED[p.status];
     const mode = S.settings.mode;
     if (mode === 'shortest' && S.state !== 'roundEnd' && p.count == null) return p.status === 'finished' ? 'Finished' : '?';
     if (p.status === 'finished') return `Finished in ${p.count}`;
@@ -827,7 +829,7 @@
   function specCards() {
     return sorted()[0].filter(p => p.path).map(p => `<div class="pboard">
       <div class="pname wide">${esc(p.name)}${p.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
-      ${board(p.path, true)}<div class="plen">${p.offline ? 'Disconnected' : p.status === 'finished' ? `Finished in ${p.count}` : p.status === 'gaveup' ? '🏳️ Gave up' : `${p.count} word${p.count === 1 ? '' : 's'}`}</div></div>`).join('');
+      <div class="board small">${p.path.map(w => tiles(w)).join('')}${p.status === 'playing' && !p.offline ? tiles(p.typing || '', { input: true }) : ''}</div><div class="plen">${p.offline ? 'Disconnected' : p.status === 'finished' ? `Finished in ${p.count}` : ENDED[p.status] || `${p.count} word${p.count === 1 ? '' : 's'}`}</div></div>`).join('');
   }
   function spectate() {
     const cards = specCards();
@@ -841,7 +843,7 @@
     const winners = S.players.filter(p => S.winners.includes(p.id)).map(p => p.name);
     const title = `Round ${S.round} results${S.gameOver ? ' · final round' : ''}`;
     const cards = act.map(p => {
-      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : '🏳️ Gave up';
+      const len = p.status === 'finished' ? `${p.count} word${p.count === 1 ? '' : 's'}` : ENDED[p.status] || ENDED.unfinished;
       return `<div class="pboard ${S.gameOver && S.winners.includes(p.id) ? 'win' : ''}">
         <div class="pname">${esc(p.name)}</div><div class="pts">+${p.roundPoints}</div>
         ${board(p.path, true)}<div class="plen">${len}</div><div class="ptotal"><b>${p.score}</b></div></div>`;
@@ -893,6 +895,8 @@
 
   function render() {
     document.documentElement.classList.remove('boot');
+    // Spectators see the row being typed, so tell the server whenever it changes during a party round.
+    { const p = S && !P && !D && S.state === 'playing' && me(), now = p && p.status === 'playing' ? typed : ''; if (now !== sentTyped) { sentTyped = now; if (p && p.status === 'playing') send({ t: 'typing', s: now }); } }
     const focused = document.activeElement && document.activeElement.id;
     const keep = focused === 'name' || focused === 'code' ? { id: focused, v: document.activeElement.value } : null;
     const codeVal = (document.getElementById('code') || {}).value;

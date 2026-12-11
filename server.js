@@ -139,7 +139,7 @@ const isGolf = l => l.settings.mode === 'golf';
 
 function view(l, me) {
   const reveal = l.state === 'roundEnd';
-  const spectating = l.state === 'playing' && (me.waiting || me.status === 'finished' || me.status === 'gaveup');
+  const spectating = l.state === 'playing' && (me.waiting || me.status !== 'playing');
   const hideCounts = l.settings.mode === 'shortest' && !reveal && !spectating;
   return {
     t: 'state', now: Date.now(), you: me.id, code: l.code, state: l.state, hostId: l.hostId, settings: l.settings, filter: l.players.some(p => p.filter),
@@ -150,6 +150,7 @@ function view(l, me) {
       id: p.id, name: p.name, acct: !!p.uid, user: p.uid && p.uname !== p.name ? p.uname : undefined, gold: (p.uid && ACC.isGold(p.uid)) || undefined, ready: p.ready, offline: p.offline, score: p.score, waiting: p.waiting, status: p.status,
       count: hideCounts && p.id !== me.id ? null : Math.max(0, p.path.length - 1),
       path: reveal || spectating || p.id === me.id ? p.path : null,
+      typing: spectating && p.status === 'playing' && p.typing ? p.typing : undefined,
       roundPoints: reveal ? p.roundPoints : null,
       stats: l.state === 'gameEnd' ? p.stats : null,
     })),
@@ -180,12 +181,12 @@ function startRound(l) {
   l.startWord = K.pick(inRange.length ? inRange : all, l.recent, l.settings.trueRandom);
   for (const p of l.players) {
     if (p.waiting) { p.waiting = false; if (isGolf(l)) p.score = Math.max(0, ...l.players.filter(q => q !== p && !q.waiting).map(q => q.score)); }
-    p.status = 'playing'; p.path = [l.startWord]; p.finishedAt = 0; p.roundPoints = null;
+    p.status = 'playing'; p.path = [l.startWord]; p.typing = ''; p.finishedAt = 0; p.roundPoints = null;
   }
   setTimer(l, COUNTDOWN_MS, () => {
     l.state = 'playing'; l.roundStart = Date.now();
     const m = l.settings.mode;
-    if (m === 'shortest' || m === 'golf') setTimer(l, l.settings.timeLimit * 1000, () => endRound(l));
+    if (m === 'shortest' || m === 'golf') setTimer(l, l.settings.timeLimit * 1000, () => endRound(l, true));
     else setTimer(l, null);
     broadcast(l);
   });
@@ -200,11 +201,12 @@ function checkRoundEnd(l) {
   broadcast(l);
 }
 
-function endRound(l) {
+// timedOut: the round timer ran out, as opposed to the round ending because someone finished.
+function endRound(l, timedOut) {
   if (l.state !== 'playing') return;
   setTimer(l, null);
   const ps = active(l);
-  for (const p of ps) if (p.status === 'playing') p.status = 'gaveup';
+  for (const p of ps) if (p.status === 'playing') p.status = timedOut ? 'timeout' : 'unfinished';
   const finished = ps.filter(p => p.status === 'finished');
   const len = p => p.path.length - 1;
   const optimal = DIST.get(l.startWord);
@@ -431,13 +433,13 @@ const handlers = {
     if (!/^[A-Z]{4}$/.test(w)) return send(ws, { t: 'reject', msg: 'Enter a 4-letter word' });
     if (!oneLetterApart(w, last)) return send(ws, { t: 'reject', msg: 'Change exactly one letter' });
     if (!WORDS.has(w)) return send(ws, { t: 'reject', msg: 'Not in word list' });
-    p.path.push(w);
+    p.path.push(w); p.typing = '';
     if (w === TARGET) {
       p.stats.paths.push([...p.path]);
       p.status = 'finished'; p.finishedAt = ++l.finishSeq; p.finishMs = Date.now() - l.roundStart;
       if (l.settings.mode === 'competitive' && !l.first) {
         l.first = { id: p.id, name: p.name, len: p.path.length - 1 };
-        setTimer(l, l.settings.bonusTime * 1000, () => endRound(l));
+        setTimer(l, l.settings.bonusTime * 1000, () => endRound(l, true));
       }
     }
     checkRoundEnd(l);
@@ -446,7 +448,7 @@ const handlers = {
     const l = ws.lobby, p = ws.player;
     if (Number.isInteger(m.n)) p.seq = m.n;
     if (l.state !== 'playing' || p.status !== 'playing' || !l.settings.undo || p.path.length < 2) return;
-    p.path.pop();
+    p.path.pop(); p.typing = '';
     broadcast(l);
   },
   // Owner-only hint: answered only for the site owner's signed-in account.
@@ -456,6 +458,13 @@ const handlers = {
     if (l.state !== 'playing' || p.status !== 'playing') return send(ws, { t: 'hint', ok: true });
     const last = p.path[p.path.length - 1];
     if (DIST.has(last)) send(ws, { t: 'hint', ok: true, from: last, path: l.filtered && K.clean(last) ? K.cleanPath(last) : shortestPath(last) });
+  },
+  // Letters a player has typed but not entered yet, shown only to spectators (players who are out of the round or waiting).
+  typing(ws, m) {
+    const l = ws.lobby, p = ws.player, s = String(m.s || '').toUpperCase();
+    if (l.state !== 'playing' || p.status !== 'playing' || !/^[A-Z]{0,4}$/.test(s) || s === p.typing) return;
+    p.typing = s;
+    for (const q of l.players) if (q !== p && q.status !== 'playing') send(q.ws, { t: 'typing', id: p.id, s });
   },
   giveup(ws) {
     const l = ws.lobby, p = ws.player;
