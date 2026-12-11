@@ -185,7 +185,8 @@
   const saveDaily = () => { try { localStorage.setItem('poople-daily', JSON.stringify(dstore)); PA.changed(); } catch {} };
   const dayNo = () => { const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date()).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - DAY0) / 864e5) + 1; };
   function dailyWord(n) {
-    const pool = STARTS.filter(w => DIST.get(w) >= 4 && DIST.get(w) <= 7).sort(), gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    // Days 1 to 4 drew from words 4 to 7 steps out; from day 5 (12 Dec 2026) every daily word is 5 or more steps from POOP.
+    const pool = STARTS.filter(w => (n < 5 ? DIST.get(w) >= 4 && DIST.get(w) <= 7 : DIST.get(w) >= 5)).sort(), gcd = (a, b) => (b ? gcd(b, a % b) : a);
     let k = 7919; while (gcd(k, pool.length) !== 1) k++;
     return pool[(((n * k + 1234) % pool.length) + pool.length) % pool.length];
   }
