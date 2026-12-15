@@ -10,7 +10,7 @@ const HEAD = `<meta charset="utf-8">
 <link rel="preload" href="/open-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/theme.js"></script>`;
-const PRIVACY_DATE = 'December 14, 2026', TERMS_DATE = 'December 14, 2026', OPERATOR = 'Avery Hermann';
+const PRIVACY_DATE = 'December 14, 2026', TERMS_DATE = 'December 14, 2026';
 const NAV = '<nav class="pnav"><a href="/">Home</a><a href="/play">Play with friends</a><a href="/daily">Daily Poople</a><a href="/dojo">Poople Dojo</a><a href="/solve">Solver</a><a href="/how-to-play">How to play</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav>';
 const LOOKUP = `<form class="row plook" onsubmit="var w=this.w.value.trim().toLowerCase();if(/^[a-z]{4}$/.test(w))location.href='/solve/'+w;return false"><input class="input sword" name="w" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" aria-label="Four-letter word"><button class="btn primary">Solve</button></form>`;
 const html = ({ title, desc, path, body, ld, noindex }) => `<!doctype html>
@@ -110,7 +110,7 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
   function privacy() {
     const mail = CONTACT ? `<a href="mailto:${CONTACT}">${CONTACT}</a>` : 'the site owner';
     return html({ title: 'Privacy policy – Poople Party', desc: 'What Poople Party stores when you play as a guest or sign in with Google, who processes it, and how to delete your account.', path: '/privacy',
-      body: `<h1>Privacy policy</h1><p>Last updated ${PRIVACY_DATE}. Poople Party is a free word game run by ${OPERATOR}, an individual in Missouri, United States. It has no ads, no analytics and no tracking cookies.</p>
+      body: `<h1>Privacy policy</h1><p>Last updated ${PRIVACY_DATE}. Poople Party is a free word game run by an individual in Missouri, United States. It has no ads, no analytics and no tracking cookies.</p>
 <h2>Playing without an account</h2><p>You can use every part of the site without signing in. As a guest:</p><ul>
 <li>The username you type, your browser's random player ID, your moves and your chat messages are held in the server's memory while your lobby is open. They are not written to a database and are gone when the lobby closes or the server restarts.</li>
 <li>Your username, Dojo progress, daily result and streak, light or dark mode and settings are saved in your own browser's storage. They are not sent to us. Clearing your browser's site data removes them.</li>
@@ -138,7 +138,7 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
   function terms() {
     const mail = CONTACT ? `<a href="mailto:${CONTACT}">${CONTACT}</a>` : 'the site owner';
     return html({ title: 'Terms of use – Poople Party', desc: 'The rules for using Poople Party: accounts, conduct in lobbies and chat, moderation, and the limits of what the site promises.', path: '/terms',
-      body: `<h1>Terms of use</h1><p>Last updated ${TERMS_DATE}. Poople Party (poople.party) is a free word game run by ${OPERATOR}, an individual in Missouri, United States ("we"). By using the site you agree to these terms. If you do not agree, please do not use the site.</p>
+      body: `<h1>Terms of use</h1><p>Last updated ${TERMS_DATE}. Poople Party (poople.party) is a free word game run by an individual in Missouri, United States ("we"). By using the site you agree to these terms. If you do not agree, please do not use the site.</p>
 <h2>The game is free</h2><p>Nothing on the site is sold. There are no purchases, subscriptions or ads, so there is nothing to refund.</p>
 <h2>Accounts</h2><ul>
 <li>You can play without an account. Signing in with Google is optional.</li>
