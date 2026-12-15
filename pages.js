@@ -7,13 +7,11 @@ const HEAD = `<meta charset="utf-8">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/open-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/theme.js"></script>`;
-const PRIVACY_DATE = 'December 8, 2026';
-const NAV = '<nav class="pnav"><a href="/">Home</a><a href="/play">Play with friends</a><a href="/daily">Daily Poople</a><a href="/dojo">Poople Dojo</a><a href="/solve">Solver</a><a href="/how-to-play">How to play</a><a href="/privacy">Privacy</a></nav>';
+const PRIVACY_DATE = 'December 14, 2026', TERMS_DATE = 'December 14, 2026', OPERATOR = 'Avery Hermann';
+const NAV = '<nav class="pnav"><a href="/">Home</a><a href="/play">Play with friends</a><a href="/daily">Daily Poople</a><a href="/dojo">Poople Dojo</a><a href="/solve">Solver</a><a href="/how-to-play">How to play</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav>';
 const LOOKUP = `<form class="row plook" onsubmit="var w=this.w.value.trim().toLowerCase();if(/^[a-z]{4}$/.test(w))location.href='/solve/'+w;return false"><input class="input sword" name="w" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" aria-label="Four-letter word"><button class="btn primary">Solve</button></form>`;
 const html = ({ title, desc, path, body, ld, noindex }) => `<!doctype html>
 <html lang="en">
@@ -112,7 +110,7 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
   function privacy() {
     const mail = CONTACT ? `<a href="mailto:${CONTACT}">${CONTACT}</a>` : 'the site owner';
     return html({ title: 'Privacy policy – Poople Party', desc: 'What Poople Party stores when you play as a guest or sign in with Google, who processes it, and how to delete your account.', path: '/privacy',
-      body: `<h1>Privacy policy</h1><p>Last updated ${PRIVACY_DATE}. Poople Party is a free word game run by one person. It has no ads, no analytics and no tracking cookies.</p>
+      body: `<h1>Privacy policy</h1><p>Last updated ${PRIVACY_DATE}. Poople Party is a free word game run by ${OPERATOR}, an individual in Missouri, United States. It has no ads, no analytics and no tracking cookies.</p>
 <h2>Playing without an account</h2><p>You can use every part of the site without signing in. As a guest:</p><ul>
 <li>The username you type, your browser's random player ID, your moves and your chat messages are held in the server's memory while your lobby is open. They are not written to a database and are gone when the lobby closes or the server restarts.</li>
 <li>Your username, Dojo progress, daily result and streak, light or dark mode and settings are saved in your own browser's storage. They are not sent to us. Clearing your browser's site data removes them.</li>
@@ -128,20 +126,46 @@ ${faq.map(([q, a]) => `<h3>${q}</h3><p>${a}</p>`).join('')}` });
 <p>Anyone can look up your username and statistics. Your friends can also see whether you are on the site right now, whether you are in a lobby, and the code of a public lobby you are in. Lobby invites between friends are passed along live and are not stored.</p>
 <h2>Who processes the data</h2><ul>
 <li><b>Google Firebase</b> (Authentication and Cloud Firestore) handles sign-in and stores the account data above. See <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase's privacy information</a>.</li>
-<li><b>Render</b> hosts the site. Like any web host it processes your IP address and request details to serve pages and may keep them in short-term logs. See <a href="https://render.com/privacy" rel="noopener">Render's privacy policy</a>.</li>
-<li><b>Google Fonts</b> serves the site's font, so your browser makes a request to Google when a page loads.</li></ul>
+<li><b>Render</b> hosts the site. Like any web host it processes your IP address and request details to serve pages and may keep them in short-term logs. See <a href="https://render.com/privacy" rel="noopener">Render's privacy policy</a>.</li></ul>
+<p>The site's font, scripts and images are served from the site itself. If you choose to sign in, your browser loads Google's sign-in code from Google.</p>
 <p>We do not sell or share your data with anyone else, and we do not use it for advertising.</p>
 <h2>Browser storage</h2><p>The site uses your browser's local storage for your settings and progress and, if you sign in, to keep you signed in. It does not set advertising or tracking cookies.</p>
 <h2>Deleting your account</h2><p>Open the account button, then choose "Delete my account". This permanently deletes your sign-in record, username, saved progress, statistics, friends list and friend requests, and removes you from other players' friends lists. Progress saved in your browser stays there until you clear your site data.</p>
 <h2>Children</h2><p>Accounts are not intended for children under 13. If you are under 13, please play as a guest and do not sign in. If you believe a child under 13 has created an account, contact us and we will delete it.</p>
 <h2>Changes</h2><p>If this policy changes, the new version will be posted on this page with a new date.</p>
-<h2>Contact</h2><p>Questions or requests about your data: ${mail}.</p>` });
+<h2>Contact</h2><p>Questions or requests about your data: ${mail}. See also the <a href="/terms">terms of use</a>.</p>` });
   }
-  const urls = ['/how-to-play', '/privacy', '/solve', ...reach.map(w => '/solve/' + w.toLowerCase())];
+  function terms() {
+    const mail = CONTACT ? `<a href="mailto:${CONTACT}">${CONTACT}</a>` : 'the site owner';
+    return html({ title: 'Terms of use – Poople Party', desc: 'The rules for using Poople Party: accounts, conduct in lobbies and chat, moderation, and the limits of what the site promises.', path: '/terms',
+      body: `<h1>Terms of use</h1><p>Last updated ${TERMS_DATE}. Poople Party (poople.party) is a free word game run by ${OPERATOR}, an individual in Missouri, United States ("we"). By using the site you agree to these terms. If you do not agree, please do not use the site.</p>
+<h2>The game is free</h2><p>Nothing on the site is sold. There are no purchases, subscriptions or ads, so there is nothing to refund.</p>
+<h2>Accounts</h2><ul>
+<li>You can play without an account. Signing in with Google is optional.</li>
+<li>Accounts are not for children under 13. If you are under 13, play as a guest.</li>
+<li>One person per account. You are responsible for what is done with your account.</li>
+<li>You can delete your account at any time from the account menu. What we store is described in the <a href="/privacy">privacy policy</a>.</li></ul>
+<h2>Conduct</h2><p>Usernames, lobby names and chat are seen by other players. When you use the site, do not:</p><ul>
+<li>harass, threaten or bully anyone, or post hateful, sexual or illegal content;</li>
+<li>share anyone's personal details, including your own;</li>
+<li>pretend to be another player, a moderator or the site owner;</li>
+<li>cheat on the leaderboards, for example with scripts, bots or altered requests;</li>
+<li>attack, overload or try to break into the site or other players' accounts.</li></ul>
+<p>Chat is not reviewed before it is shown. You are responsible for what you write, and you may see messages from other players that we have not checked. To report a player or a message, contact ${mail}.</p>
+<h2>Moderation</h2><p>We may remove a player from a lobby, close a lobby, change a username, remove scores from the leaderboards, or suspend or delete an account that breaks these terms or harms other players, without notice.</p>
+<h2>Ownership</h2><p>The site's code, design and text belong to us or are used with permission. You may play the game and share links to it. You may not copy the site and run it as your own. You keep ownership of what you write, and you allow us to show it to other players as part of the game.</p>
+<h2>No warranty</h2><p>The site is provided "as is" and "as available", without warranties of any kind. It may be changed, interrupted or shut down at any time. Lobbies close when the server restarts, and progress, statistics and leaderboard scores may be lost or reset.</p>
+<h2>Limit of liability</h2><p>To the fullest extent the law allows, we are not liable for any indirect, incidental or consequential loss arising from your use of the site, and our total liability to you is limited to the amount you paid to use it, which is nothing. Some places do not allow these limits, so they may not apply to you.</p>
+<h2>Governing law</h2><p>These terms are governed by the laws of the State of Missouri, United States. Any dispute will be brought in the state or federal courts located in Missouri.</p>
+<h2>Changes</h2><p>If these terms change, the new version will be posted on this page with a new date. Using the site after a change means you accept the new terms.</p>
+<h2>Contact</h2><p>${mail}</p>` });
+  }
+  const urls = ['/how-to-play', '/privacy', '/terms', '/solve', ...reach.map(w => '/solve/' + w.toLowerCase())];
   // Returns { status, html } or { redirect } for a page path, or null if the path is not one of these pages.
   function route(p) {
     if (p === '/how-to-play') return { status: 200, html: once(p, howTo) };
     if (p === '/privacy') return { status: 200, html: once(p, privacy) };
+    if (p === '/terms') return { status: 200, html: once(p, terms) };
     if (p === '/solve') return { status: 200, html: once(p, index) };
     const m = /^\/solve\/([A-Za-z]{4})$/.exec(p);
     if (!m) return p.startsWith('/solve/') ? { status: 404, html: html({ title: 'Word not found – Poople solver', desc: 'That is not a four-letter Poople word.', path: '/solve', noindex: true, body: `<h1>Word not found</h1><p>Poople words have exactly four letters.</p>${LOOKUP}` }) } : null;

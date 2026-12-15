@@ -458,9 +458,9 @@
   }
   const pgraph = () => `<div class="center gpage" id="g-root"><div class="title sm">Poople graph</div>
     <div class="subtitle">Hover a word to light up the words one and two steps away. Scroll to zoom, drag to move.</div>
-    <div class="gmain"><div class="gbox"><canvas id="g-cv"></canvas><div id="g-tip" hidden></div></div><div class="gside" id="g-side"></div></div>
+    <div class="gmain"><div class="gbox"><canvas id="g-cv" role="img" aria-label="Map of every Poople word and the one-letter links between them. Use the word box below to list the shortest lines for a word."></canvas><div id="g-tip" hidden></div></div><div class="gside" id="g-side"></div></div>
     <div class="label">Show the shortest lines to POOP</div>
-    <input class="input sword" id="p-q" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" value="${esc(P.q || '')}">
+    <input class="input sword" id="p-q" aria-label="Four-letter word" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WORD" value="${esc(P.q || '')}">
     <div class="hint" id="g-note"></div>
     <div id="p-res">${solved()}</div>
     <button class="btn" id="p-exit">‹ Back to dojo</button></div>`;
@@ -708,15 +708,15 @@
       <a class="mbox" href="/daily">${ICON.cal}<b>Daily Poople</b><span>One word a day, the same for everyone</span></a>
       <a class="mbox" href="/unlimited">${ICON.loop}<b>Unlimited</b><span>Every word once, no repeats</span></a>
       <a class="mbox" href="/leaderboards">${ICON.trophy}<b>Leaderboards</b><span>Dojo XP, Unlimited and Party score</span></a></div>
-      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><a class="privlink" href="/privacy">Privacy</a></div>`;
+      <div class="pnav"><a href="/how-to-play">How to play</a><a href="/solve">Poople solver</a></div><span class="privlink"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div>`;
     return `<div class="center">${head}
       <div class="playwrap"><div class="card">
         <label class="label" for="name">Display Name</label>
-        <input class="input" id="name" maxlength="16" placeholder="Enter a display name" value="${esc(PA.name() ? dname() : name)}">
+        <input class="input" id="name" aria-label="Display name" maxlength="16" placeholder="Enter a display name" value="${esc(PA.name() ? dname() : name)}">
         ${linkCode ? `<div class="invite">You've been invited to lobby <b>${linkCode}</b></div><button class="btn primary" id="join">Join lobby ${linkCode}</button><input type="hidden" id="code" value="${linkCode}"><button class="btn" id="nolink">Create my own lobby instead</button>` : `<button class="btn primary" id="create">Create lobby</button>
         <div class="divider"></div>
         <label class="label" for="code">Join a lobby</label>
-        <div class="row"><input class="input" id="code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
+        <div class="row"><input class="input" id="code" aria-label="Lobby code" maxlength="4" placeholder="Lobby code" autocapitalize="characters" style="text-transform:uppercase">
         <button class="btn" id="join">Join lobby</button></div>`}
         <div class="error">${esc(error)}</div>
         <a class="btn" href="/">‹ Home</a>
@@ -757,7 +757,7 @@
     const p = me();
     return `<div class="center">
       <div class="code-box"><div class="hint">Lobby code — share it to invite players</div>
-      <div class="code" id="copy" title="Click to copy">${S.code}</div>
+      <div class="code" id="copy" role="button" tabindex="0" aria-label="Lobby code ${S.code}, click to copy" title="Click to copy">${S.code}</div>
       <button class="btn" id="copylink">${copied ? 'Link copied!' : 'Copy invite link'}</button>${PA.canInvite() ? '<button class="btn" id="invfriends">Invite friends</button>' : ''}</div>
       <div class="lname"><b>${esc(S.settings.name || `${(S.players.find(q => q.id === S.hostId) || p).name}'s lobby`)}</b><span class="pill ${S.settings.public ? 'on' : ''}">${S.settings.public ? 'Public' : 'Private'}</span></div>
       <div class="plist">${S.players.map(q => `<div class="pitem"><div class="name">${nm(q)}${who(q)}${q.id === S.hostId ? ' <span class="tag">(host)</span>' : ''}${q.id === S.you ? ' <span class="tag">(you)</span>' : ''}</div>
@@ -948,6 +948,7 @@
   let bid = localStorage.getItem('poople-bid');
   if (!bid) { bid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('poople-bid', bid); }
   PA.onChange(() => { if (!S && !P && !D && !reconnecting) render(); });
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'copy') { e.preventDefault(); e.target.click(); } });
   const VERIFIED = '<span class="vbadge" title="Signed-in account">✓</span>';
   const dname = () => localStorage.getItem('poople-dname') || PA.name();
   // Badge for signed-in players, plus the account username when the display name is something else.
@@ -1053,7 +1054,7 @@
 
   // Built-in keyboard (Settings): shown under the board instead of the device's own keyboard.
   const osk = document.createElement('div'); osk.id = 'osk'; osk.hidden = true;
-  osk.innerHTML = ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'].map(r => `<div>${[...r].map(c => (c === '>' ? '<button class="w" data-k="Enter">Enter</button>' : c === '<' ? '<button class="w" data-k="Backspace">⌫</button>' : `<button data-k="${c}">${c}</button>`)).join('')}</div>`).join('');
+  osk.innerHTML = ['QWERTYUIOP', 'ASDFGHJKL', '>ZXCVBNM<'].map(r => `<div>${[...r].map(c => (c === '>' ? '<button class="w" data-k="Enter">Enter</button>' : c === '<' ? '<button class="w" data-k="Backspace" aria-label="Backspace">⌫</button>' : `<button data-k="${c}">${c}</button>`)).join('')}</div>`).join('');
   document.body.append(osk);
   osk.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k); });
   addEventListener('poople-settings', () => { if (S) send({ t: 'prefs', filter: FILTER() }); render(); });

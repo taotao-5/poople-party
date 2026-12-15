@@ -1,7 +1,8 @@
+@font-face { font-family: "Open Sans"; font-style: normal; font-weight: 300 800; font-stretch: 100%; font-display: swap; src: url(/open-sans.woff2) format("woff2"); }
 :root {
   --bg: #fcfcfd; --text: #111; --muted: #4b4b4b; --border: #e3e3e6; --tile: #f2f2f2;
   --surface: #fff; --heading: #3d3d42; --stripe1: #f4f4f5; --stripe2: #ececee; --brown-text: #7a4524; --hit: #7a4524; --hit-edge: #8a5230; --red: #b3261e;
-  --brown: #7a4524; --brown-dark: #5f3319; --grey: #a3a3a8;
+  --brown: #7a4524; --brown-dark: #5f3319; --grey: #a3a3a8; --faint: #6c6c72;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -18,6 +19,9 @@ button:disabled { opacity: .45; cursor: default; }
 .btn svg { width: 17px; height: 17px; flex-shrink: 0; }
 .input { font: inherit; font-size: 16px; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); width: 100%; }
 .input:focus { outline: none; border-color: #999; }
+.input:focus-visible { outline: 2px solid var(--brown-text); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--brown-text); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .center { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 48px 16px; }
 .title { font-size: 34px; font-weight: 800; }
@@ -69,8 +73,8 @@ button:disabled { opacity: .45; cursor: default; }
 #chat-unread[hidden] { display: none; }
 #chat-log { height: 200px; overflow-y: auto; padding: 8px 12px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 #chat-log .who { font-weight: 700; color: var(--brown-text); }
-#chat-log .sys { color: var(--grey); font-size: 13px; }
-#chat-log .empty { color: var(--grey); font-size: 13px; margin: auto; }
+#chat-log .sys { color: var(--faint); font-size: 13px; }
+#chat-log .empty { color: var(--faint); font-size: 13px; margin: auto; }
 #chat-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
 #chat-form .input { padding: 7px 10px; font-size: 14px; min-width: 0; }
 #chat-form .btn { padding: 7px 12px; font-size: 14px; }
@@ -90,13 +94,13 @@ button:disabled { opacity: .45; cursor: default; }
 .side h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
 .srow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); }
 .srow.me { border-color: #bbb; }
-.srow.waiting { color: var(--grey); background: transparent; border-style: dashed; }
+.srow.waiting { color: var(--faint); background: transparent; border-style: dashed; }
 .score { font-weight: 800; font-size: 18px; min-width: 26px; text-align: center; color: var(--brown-text); }
-.srow.waiting .score { color: var(--grey); }
+.srow.waiting .score { color: var(--faint); }
 .sinfo { min-width: 0; flex: 1; }
 .sname { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sstat { font-size: 13px; color: var(--muted); }
-.srow.waiting .sstat { color: var(--grey); }
+.srow.waiting .sstat { color: var(--faint); }
 .main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 22px 12px 40px; min-width: 0; }
 .heading { font-size: 19px; font-weight: 700; color: var(--heading); }
 .sub { font-size: 14px; color: var(--muted); margin-top: 4px; }
@@ -316,7 +320,7 @@ body.noacct #acct [data-a]:not([data-a=settings]):not([data-a=admin]), body.inga
 .astats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
 .astat { background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
 .astat b { display: block; font-size: 20px; color: var(--brown-text); }
-.astat span, .ahint { font-size: 13px; color: #77777d; }
+.astat span, .ahint { font-size: 13px; color: #6a6a70; }
 .ahint { margin: 0; }
 .anote { font-size: 14px; color: #2e7d32; }
 .arow { display: flex; gap: 8px; align-items: center; }
@@ -324,13 +328,14 @@ body.noacct #acct [data-a]:not([data-a=settings]):not([data-a=admin]), body.inga
 .afriend { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 12px; }
 .btn.danger { background: #b3261e; border-color: var(--red); color: #fff; }
 .vbadge { display: inline-block; margin-left: 5px; width: 16px; height: 16px; line-height: 16px; border-radius: 50%; background: var(--brown); color: #fff; font-size: 11px; text-align: center; vertical-align: middle; }
-.aon { font-size: 12px; color: #77777d; }
+.aon { font-size: 12px; color: #6a6a70; }
 .aon.on { color: #2e7d32; font-weight: 700; }
 #acct-toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 24px)); }
 .atoast { background: var(--surface); border: 1.5px solid var(--brown); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.15); display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
 .atoast .btn { padding: 6px 12px; font-size: 14px; }
-.privlink { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: #8a8a90; text-decoration: none; }
-.privlink:hover { text-decoration: underline; }
+.privlink { position: fixed; right: 14px; bottom: 10px; font-size: 12px; color: #6a6a70; text-decoration: none; }
+.privlink a { color: inherit; text-decoration: none; }
+.privlink a:hover { text-decoration: underline; }
 @media (max-width: 700px) { .privlink { position: static; display: block; margin: 14px 0 6px; } }
 .modal.epop { max-width: 460px; padding: 6px 10px 10px; }
 .modal.epop .game { min-height: 0; }
@@ -360,7 +365,7 @@ body.noacct #acct [data-a]:not([data-a=settings]):not([data-a=admin]), body.inga
 
 /* Dark mode: set on <html> by theme.js before the page paints. */
 html[data-theme=dark] {
-  --bg: #17171a; --text: #ececf0; --muted: #b4b4bc; --border: #3b3b42; --tile: #2d2d33; --grey: #74747c;
+  --bg: #17171a; --text: #ececf0; --muted: #b4b4bc; --border: #3b3b42; --tile: #2d2d33; --grey: #74747c; --faint: #a0a0a8;
   --surface: #222226; --heading: #d0d0d6; --stripe1: #26262b; --stripe2: #2e2e34; --brown: #96572f; --brown-dark: #6b3c1e; --brown-text: #dba274; --hit: #96572f; --hit-edge: #b06c3f; --red: #ff8a80;
   color-scheme: dark;
 }

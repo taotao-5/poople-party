@@ -166,10 +166,10 @@ window.PA = (() => {
     return `<h2>Admin</h2>${msg}
       <div class="adsec"><h3>Live</h3><p class="ahint">Server up ${dur(L.up)} · ${L.sockets} open connection${L.sockets === 1 ? '' : 's'} · ${L.online} signed-in player${L.online === 1 ? '' : 's'} online · ${adm.accounts == null ? '?' : adm.accounts} accounts</p>
         ${L.lobbies.length ? L.lobbies.map(lob).join('') : '<p class="ahint">No open lobbies.</p>'}<div class="arow"><button class="btn" data-a="adm-refresh">Refresh</button></div></div>
-      <div class="adsec"><h3>Accounts</h3><div class="arow"><input class="input" id="ad-q" maxlength="16" placeholder="Start of a username"><button class="btn" data-a="adm-find">Search</button></div>
+      <div class="adsec"><h3>Accounts</h3><div class="arow"><input class="input" id="ad-q" aria-label="Start of a username" maxlength="16" placeholder="Start of a username"><button class="btn" data-a="adm-find">Search</button></div>
         ${admFound ? (admFound.length ? admFound.map(usr).join('') : '<p class="ahint">No account has a username starting with that.</p>') : ''}
         <p class="ahint">A banned account is signed out and cannot sign in; the person can still play as a guest. Forcing a new username frees the old one at once.</p></div>
-      <div class="adsec"><h3>Announcement</h3><div class="arow"><input class="input" id="ad-banner" maxlength="200" placeholder="Banner shown to everyone" value="${esc(adm.banner || '')}"><button class="btn primary" data-a="adm-banner">Save</button><button class="btn" data-a="adm-banner" data-clear="1">Clear</button></div>
+      <div class="adsec"><h3>Announcement</h3><div class="arow"><input class="input" id="ad-banner" aria-label="Announcement" maxlength="200" placeholder="Banner shown to everyone" value="${esc(adm.banner || '')}"><button class="btn primary" data-a="adm-banner">Save</button><button class="btn" data-a="adm-banner" data-clear="1">Clear</button></div>
         <p class="ahint">Shown at the top of every page from each visitor's next page load. Hidden during party rounds.</p></div>
       <div class="adsec"><h3>Language filter list</h3><textarea class="input" id="ad-bad" spellcheck="false">${esc(adm.bad.join(' '))}</textarea>
         <div class="arow"><button class="btn primary" data-a="adm-bad">Save</button><button class="btn" data-a="adm-bad" data-default="1">Reset to default</button></div>
@@ -177,6 +177,7 @@ window.PA = (() => {
   }
   const admUser = r => { if (r.user && admFound) admFound = admFound.map(u => (u.uid === r.user.uid ? r.user : u)); };
   addEventListener('poople-settings', () => draw());
+  addEventListener('keydown', e => { if (e.key === 'Escape' && open && me && me.name) { open = false; draw(); } });
   function draw() {
     if (!cfg || !cfg.accounts || !ready) { box.innerHTML = PS.button(); return; }
     box.innerHTML = PS.button() + (!signedIn ? (banned ? '<span class="abanned">This account is banned</span>' : '') + '<button class="btn" data-a="signin">Sign in</button>'
@@ -186,32 +187,32 @@ window.PA = (() => {
     const msg = `<div class="error">${esc(err)}</div>${note ? `<div class="anote">${esc(note)}</div>` : ''}`;
     let body;
     if (!me.name) body = `<h2>Choose a username</h2><p class="ahint">This is the name other players see. 3 to 16 letters, numbers or underscores.</p>
-      <input class="input" id="a-name" maxlength="16" value="${esc((localStorage.getItem('poople-name') || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16))}">
-      <button class="btn primary" data-a="setname">Save</button>${msg}<button class="btn" data-a="signout">Sign out</button>`;
+      <input class="input" id="a-name" aria-label="Username" maxlength="16" value="${esc((localStorage.getItem('poople-name') || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16))}">
+      <button class="btn primary" data-a="setname">Save</button><p class="ahint">By saving a username you create an account and agree to the <a href="/terms">terms of use</a> and <a href="/privacy">privacy policy</a>. Accounts are for ages 13 and up.</p>${msg}<button class="btn" data-a="signout">Sign out</button>`;
     else if (tab === 'friends') {
       const f = fr || { friends: [], requests: [] };
       const inv = x => lobby && x.online && !(x.lobby && x.lobby.code === lobby.code) ? `<button class="btn primary" data-a="invite" data-uid="${esc(x.uid)}">${sent[x.uid] || 'Invite'}</button>` : '';
       const lob = l => !l ? '<span class="ahint">Not in a lobby</span>' : l.private ? '<span class="ahint">In a private lobby</span>' : l.full ? `<span class="ahint">In lobby ${l.code} (full)</span>` : `<a class="btn primary" href="/play?code=${l.code}">Join ${l.code}</a>`;
       body = `<h2>Friends</h2>
-        <div class="arow"><input class="input" id="a-friend" maxlength="16" placeholder="Add by username"><button class="btn" data-a="addfriend">Add</button></div>
+        <div class="arow"><input class="input" id="a-friend" aria-label="Add friend by username" maxlength="16" placeholder="Add by username"><button class="btn" data-a="addfriend">Add</button></div>
         <button class="btn" data-a="copyinvite">Copy my friend invite link</button>${msg}
         ${f.requests.length ? `<h3>Requests</h3>${f.requests.map(r => `<div class="afriend"><b>${esc(r.name)}</b><span class="arow"><button class="btn primary" data-a="accept" data-uid="${esc(r.uid)}">Accept</button><button class="btn" data-a="unfriend" data-uid="${esc(r.uid)}">Decline</button></span></div>`).join('')}` : ''}
         <h3>Your friends (${f.friends.length})</h3>
-        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b${x.gold ? ' class="gold"' : ''}>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span>${x.stats ? `<div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div>` : ''}</div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
+        ${!fr ? '<p class="ahint">Loading…</p>' : f.friends.length ? f.friends.map(x => `<div class="afriend"><div><b${x.gold ? ' class="gold"' : ''}>${esc(x.name)}</b> <span class="aon ${x.online ? 'on' : ''}">${x.online ? 'Online' : 'Offline'}</span>${x.stats ? `<div class="ahint">${x.stats.games} games · ${x.stats.wins} wins · ${x.stats.perfect} shortest paths</div>` : ''}</div><span class="arow">${inv(x) || (lobby ? '' : lob(x.lobby))}<button class="btn" data-a="unfriend" data-uid="${esc(x.uid)}" title="Remove friend" aria-label="Remove friend ${esc(x.name)}">×</button></span></div>`).join('') : '<p class="ahint">No friends yet. Add one by username, or send them your invite link.</p>'}`;
     } else if (tab === 'admin') body = adminBody(msg);
     else if (tab === 'settings') body = `<h2>Settings</h2>${SETTINGS.filter(([k]) => k !== 'gt' || isGold()).map(([k, t, d]) => `<label class="aset"><div><b>${t}</b><span>${d}</span></div><input type="checkbox" data-set="${k}" ${PS.get(k) ? 'checked' : ''}></label>`).join('')}
       <p class="ahint">Saved to your account and used on every device you sign in on.</p>`;
     else body = `<h2>${gname()}</h2>${scores()}${stats(me.stats)}${favs()}
       <a class="ahint" href="/leaderboards">See the leaderboards</a>
       <p class="ahint">Stats count multiplayer games with at least two players. Your Dojo progress and daily streak are saved to this account.</p>
-      ${me.nameNext > Date.now() ? `<p class="ahint">You can change your username again on ${new Date(me.nameNext).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.</p>` : `<div class="arow"><input class="input" id="a-name" maxlength="16" value="${esc(me.name)}"><button class="btn" data-a="setname">Change username</button></div><p class="ahint">You can change your username once every 30 days.</p>`}${msg}
+      ${me.nameNext > Date.now() ? `<p class="ahint">You can change your username again on ${new Date(me.nameNext).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.</p>` : `<div class="arow"><input class="input" id="a-name" aria-label="Username" maxlength="16" value="${esc(me.name)}"><button class="btn" data-a="setname">Change username</button></div><p class="ahint">You can change your username once every 30 days.</p>`}${msg}
       <button class="btn" data-a="signout">Sign out</button>
       <button class="btn danger" data-a="delete">${confirmDelete ? 'Click again to delete everything' : 'Delete my account'}</button>
-      <a class="ahint" href="/privacy">Privacy policy</a>`;
+      <span class="ahint"><a href="/terms">Terms of use</a> · <a href="/privacy">Privacy policy</a></span>`;
     const focus = document.activeElement && modal.contains(document.activeElement) && document.activeElement.id;
     const old = keepVals && shown === (me.name ? tab : 'name') ? [...modal.querySelectorAll('input, textarea')].map(i => [i.id, i.value]) : [];
     keepVals = true; shown = me.name ? tab : 'name';
-    modal.innerHTML = `<div class="modal ${tab === 'admin' ? 'adminw' : ''}">${me.name && (tab === 'settings' || tab === 'admin') ? '<div class="atabs"><button data-a="close" title="Close">×</button></div>' : me.name ? `<div class="atabs"><button class="${tab === 'profile' ? 'on' : ''}" data-a="tab" data-tab="profile">Profile</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="tab" data-tab="friends">Friends${me.requests ? ` <span class="adot">${me.requests}</span>` : ''}</button><button data-a="close" title="Close">×</button></div>` : ''}${body}</div>`;
+    modal.innerHTML = `<div class="modal ${tab === 'admin' ? 'adminw' : ''}" role="dialog" aria-modal="true" aria-label="${tab === 'admin' ? 'Admin panel' : tab === 'settings' ? 'Settings' : 'Account'}">${me.name && (tab === 'settings' || tab === 'admin') ? '<div class="atabs"><button data-a="close" title="Close" aria-label="Close">×</button></div>' : me.name ? `<div class="atabs"><button class="${tab === 'profile' ? 'on' : ''}" data-a="tab" data-tab="profile">Profile</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="tab" data-tab="friends">Friends${me.requests ? ` <span class="adot">${me.requests}</span>` : ''}</button><button data-a="close" title="Close" aria-label="Close">×</button></div>` : ''}${body}</div>`;
     for (const [id, v] of old) { const el = document.getElementById(id); if (el) el.value = v; }
     if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
   }
